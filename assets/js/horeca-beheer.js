@@ -1254,7 +1254,7 @@
   var dropWeg = [];         // wijnen die bij het wijzigen uit de drop zijn gehaald
   var MAX_WIJNEN = 3;       // losse wijnen
   var MAX_PAKKETTEN = 3;
-  var MAX_PAKKETWIJNEN = 4; // wijnen alleen in één pakket
+  var MAX_PAKKETWIJNEN = 12; // verschillende wijnen in één pakket
   var dropLink = function (d) { return location.origin + "/drop/?c=" + d.code; };
   // datetime-local werkt met de tijd van de computer; de database met een vast tijdstip
   var lokaal = function (iso) {
