@@ -1535,10 +1535,22 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__dropwijn .beheer__dropfoto { margin: var(--s-2) 0 0; }
 .beheer__droppakket { border-color: var(--zwart); }
 .beheer__droplos { margin-top: var(--s-2); }
-/* Een wijn die alleen in het pakket zit: een eigen vak binnen het pakket */
-.beheer__pakketwijn { margin-top: var(--s-3); padding: var(--s-3); border: 1px solid var(--lijn); }
-.beheer__pakketwijn .beheer__velden { margin-bottom: 0; }
-.beheer__pakketerbij { margin-top: var(--s-3); }
+/* De wijnen in een pakket: per wijn één regel (wijn, flessen per pakket, prijs), de tekst ingeklapt eronder */
+.beheer__pakketkop { margin: var(--s-3) 0 0; font-weight: 500; color: var(--zwart); }
+.beheer__pakketwijn { padding: var(--s-2) 0; border-bottom: 1px solid var(--lijn); }
+.beheer__pakketwijnrij { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--s-1) var(--s-2); align-items: end; }
+.beheer__pakketwijnrij .veld { margin: 0; }
+.beheer__pakketwijnrij .veld:first-child { grid-column: 1 / -1; }
+.beheer__pakketwijnrij .beheer__dropwijnweg { padding-bottom: 14px; }
+.beheer__pakketwijntekst summary { margin-top: var(--s-1); font-size: var(--fs-klein); cursor: pointer; }
+.beheer__pakketwijntekst .veld { margin: var(--s-1) 0 0; }
+.beheer__pakketextra { margin-top: var(--s-2); }
+@media (max-width: 36rem) {
+  .beheer__pakketwijnrij { grid-template-columns: 1fr 1fr; }
+  .beheer__pakketwijnrij .beheer__dropwijnweg { grid-column: 1 / -1; justify-self: end; padding: 0; }
+}
+.beheer__pakketextra[hidden] { display: none; }
+.beheer__pakketerbij { margin: var(--s-3) 0; }
 .beheer__pakketerbij[hidden], .beheer__pakketdelen[hidden] { display: none; }
 .beheer__pakketdelen { margin: var(--s-2) 0; }
 .beheer__droplos .veld { max-width: 24rem; margin: var(--s-1) 0 0; }
