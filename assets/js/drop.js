@@ -6,8 +6,9 @@ document.addEventListener("DOMContentLoaded", function () {
   if (!pagina) return;
   var EN = document.documentElement.lang === "en";
   var veld = function (naam, binnen) { return (binnen || pagina).querySelector("[data-veld=" + naam + "]"); };
-  // Maximaal vijf (drie wijnen en pakketten); dubbele codes tellen één keer
-  var MAX = 5;
+  // In de link maximaal vijf codes; dubbele codes tellen één keer. Van dezelfde drop halen we alles erbij
+  // (tot drie losse wijnen, drie pakketten en de wijnen die alleen in een pakket zitten)
+  var MAX = 5, MAX_SAMEN = 48;
   var codes = [];
   ((location.search.match(/[?&]c=([A-Za-z0-9,.\-]+)/) || [])[1] || "").toLowerCase().split(/[^a-z0-9]+/).forEach(function (c) {
     if (c && codes.indexOf(c) < 0 && codes.length < MAX) codes.push(c);
@@ -316,7 +317,7 @@ document.addEventListener("DOMContentLoaded", function () {
         (a.samen || []).forEach(function (c) { if (codes.indexOf(c) < 0 && extra.indexOf(c) < 0) extra.push(c); });
       });
       if (lijst.length === 1 && !extra.length) { enkel(lijst[0]); return; }
-      return Promise.all(extra.slice(0, MAX).map(ophalen)).then(function (rest) { meer(lijst.concat(rest).slice(0, MAX)); });
+      return Promise.all(extra.slice(0, MAX_SAMEN).map(ophalen)).then(function (rest) { meer(lijst.concat(rest)); });
     })
     .catch(function () {
       veld("opent").textContent = EN ? "We can’t load this drop right now. Please try again in a moment." : "We kunnen deze drop nu niet laden. Probeer het zo opnieuw.";
