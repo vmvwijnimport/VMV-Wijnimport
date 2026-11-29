@@ -87,13 +87,16 @@ document.addEventListener("DOMContentLoaded", function () {
       var isPakket = a.soort === "pakket";
       // Wijnen van meer dan één wijnmaker in een pakket: geen wijnmaker bovenaan, wel bij elke wijn
       var gemengd = isPakket && (a.inhoud || []).some(function (w) { return w.producent !== (a.inhoud[0] || {}).producent; });
-      // Een pakket zonder eigen foto krijgt geen foto van de wijnmaker: daarop staat vaak een fles die er niet in zit
-      var foto = a.foto || (isPakket ? null : fotos[a.slug]);
+      // Een pakket zonder eigen foto krijgt de wijngaard van de homepage (_data/fotos.yml), niet de foto van de
+      // wijnmaker: daarop staat vaak een fles die er niet in zit
+      var wijngaard = isPakket && !a.foto && pagina.dataset.pakketfoto;
+      var foto = a.foto || (isPakket ? wijngaard : fotos[a.slug]);
       veld("fotovak", kaart).hidden = !foto;
       kaart.classList.toggle("drop__wijn--zonderfoto", !foto);
       // Een eigen foto uit de backoffice (bijv. een etiket) tonen we helemaal; die van de producent bijgesneden
       veld("fotovak", kaart).classList.toggle("drop__foto--heel", !!a.foto);
-      if (foto) { veld("foto", kaart).src = foto; veld("foto", kaart).alt = a.naam || ""; }
+      if (foto) { veld("foto", kaart).src = foto; veld("foto", kaart).alt = wijngaard ? "" : a.naam || ""; }
+      veld("foto", kaart).style.objectPosition = wijngaard ? pagina.dataset.pakketpositie || "" : "";
 
       var producent = veld("producent", kaart);
       producent.textContent = "";

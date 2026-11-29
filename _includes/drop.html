@@ -9,7 +9,8 @@
 {%- endcomment -%}
 {%- assign en = false %}{% if page.taal == "en" %}{% assign en = true %}{% endif -%}
 <section class="pagina pagina--breed drop" id="drop"
-         data-url="{{ site.horeca.supabase_url }}" data-sleutel="{{ site.horeca.supabase_key }}">
+         data-url="{{ site.horeca.supabase_url }}" data-sleutel="{{ site.horeca.supabase_key }}"
+         data-pakketfoto="{{ site.data.fotos.hero.foto | relative_url }}" data-pakketpositie="{{ site.data.fotos.hero.positie }}">
   <nav class="drop__taal" aria-label="{% if en %}Language{% else %}Taal{% endif %}">
     <a href="{{ '/drop/' | relative_url }}" hreflang="nl" lang="nl"{% unless en %} aria-current="true"{% endunless %}>Nederlands</a>
     <a href="{{ '/en/drop/' | relative_url }}" hreflang="en" lang="en"{% if en %} aria-current="true"{% endif %}>English</a>
