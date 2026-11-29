@@ -84,15 +84,23 @@ document.addEventListener("DOMContentLoaded", function () {
 
     var toon = function (a) {
       aanbod = a;
-      var foto = a.foto || fotos[a.slug];
+      var isPakket = a.soort === "pakket";
+      // Wijnen van meer dan één wijnmaker in een pakket: geen wijnmaker bovenaan, wel bij elke wijn
+      var gemengd = isPakket && (a.inhoud || []).some(function (w) { return w.producent !== (a.inhoud[0] || {}).producent; });
+      // Een pakket zonder eigen foto krijgt geen foto van de wijnmaker: daarop staat vaak een fles die er niet in zit
+      var foto = a.foto || (isPakket ? null : fotos[a.slug]);
       veld("fotovak", kaart).hidden = !foto;
+      kaart.classList.toggle("drop__wijn--zonderfoto", !foto);
       // Een eigen foto uit de backoffice (bijv. een etiket) tonen we helemaal; die van de producent bijgesneden
       veld("fotovak", kaart).classList.toggle("drop__foto--heel", !!a.foto);
       if (foto) { veld("foto", kaart).src = foto; veld("foto", kaart).alt = a.naam || ""; }
 
       var producent = veld("producent", kaart);
       producent.textContent = "";
-      if (a.slug) {
+      producent.hidden = gemengd;
+      if (gemengd) {
+        // niets: de wijnmakers staan bij de wijnen in het pakket
+      } else if (a.slug) {
         var link = document.createElement("a");
         link.href = producentLink(a);
         link.textContent = a.producent;
@@ -102,7 +110,6 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       if (a.regio) producent.appendChild(document.createTextNode(", " + a.regio));
 
-      var isPakket = a.soort === "pakket";
       var stuks = isPakket ? pakket : fles;
       veld("naam", kaart).textContent = isPakket ? (EN ? a.pakket_en || a.wijn : a.wijn) : (a.wijn || "") + (a.jaargang ? " " + a.jaargang : "");
       veld("kenmerken", kaart).textContent = isPakket ? "" : [a.druif, KLEUR[a.kleur], a.formaat].filter(Boolean).join(", ");
@@ -120,11 +127,11 @@ document.addEventListener("DOMContentLoaded", function () {
         stip.className = "drop__kleurstip drop__kleurstip--" + (w.kleur || "wit");
         stip.setAttribute("aria-hidden", "true");
         li.appendChild(stip);
-        li.appendChild(document.createTextNode(w.aantal + " × " + w.cuvee));
+        li.appendChild(document.createTextNode(w.aantal + " × " + (gemengd && w.producent ? w.producent + ", " : "") + w.cuvee));
         inhoud.appendChild(li);
         var eigen = EN ? w.tekst_en || w.tekst : w.tekst;
         if (w.los === false && eigen) {
-          inhoudTekst.appendChild(document.createElement("h2")).textContent = w.cuvee;
+          inhoudTekst.appendChild(document.createElement("h2")).textContent = (gemengd && w.producent ? w.producent + ", " : "") + w.cuvee;
           alineas(inhoudTekst, eigen);
         }
       });

@@ -1443,6 +1443,8 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .drop__knoppen { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
 
 .drop__wijn { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--s-8); align-items: start; }
+/* Zonder foto (bijv. een pakket zonder eigen foto): één kolom op tekstbreedte */
+.drop__wijn--zonderfoto { grid-template-columns: minmax(0, var(--kolom)); }
 .drop__foto { margin: 0; position: sticky; top: calc(var(--kopgrootte) + var(--s-3)); }
 .drop__foto img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: var(--champagne-licht); }
 /* Eigen foto (bijv. een etiket): helemaal tonen, hooguit zo hoog als het scherm */
