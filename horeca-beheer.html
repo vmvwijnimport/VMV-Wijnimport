@@ -532,8 +532,8 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
     <div data-scherm="inkoop" hidden>
       <p class="beheer__uitleg">Boek een inkoopfactuur in e-Boekhouden en maak de nieuwe wijnen daar aan als product, met de inkoopprijs. De verkoopprijzen rekenen we uit met de markup; ze komen niet in e-Boekhouden. Open de pdf van de factuur om hem naast het formulier te zien. Je ziet eerst een voorbeeld. Pas na "Inboeken" gebeurt er iets.</p>
       <div class="veld beheer__pdfkeuze">
-        <label for="ik-pdf">Factuur bekijken <span class="veld__optioneel">(pdf; je ziet hem naast het formulier, en bij Inboeken gaat hij naar de inbox van e-Boekhouden)</span></label>
-        <input id="ik-pdf" type="file" accept="application/pdf,.pdf">
+        <label for="ik-pdf">Factuur bekijken <span class="veld__optioneel">(pdf of foto in jpg of png; je ziet hem naast het formulier, en bij Inboeken gaat hij naar de inbox van e-Boekhouden)</span></label>
+        <input id="ik-pdf" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png">
       </div>
       <div class="beheer__inkoop" data-veld="ikraster">
         <div class="beheer__inkoopwerk">
@@ -628,6 +628,7 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <aside class="beheer__pdf" data-veld="ikpdf" aria-label="De factuur" hidden>
           <p class="beheer__pdfbalk"><span data-veld="ikpdfnaam"></span> <a data-veld="ikpdflink" href="#" target="_blank" rel="noopener">Openen in een nieuw tabblad</a> <button class="bestel__terug" type="button" data-actie="ik-pdfdicht">Sluiten</button></p>
           <iframe data-veld="ikpdfkader" title="De factuur"></iframe>
+          <div class="beheer__pdfbeeld" data-veld="ikbeeldvak" hidden><img data-veld="ikbeeld" alt="De factuur"></div>
         </aside>
       </div>
     </div>

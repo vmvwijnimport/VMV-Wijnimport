@@ -3351,12 +3351,13 @@
       if (!bestand) { klaar(null); return; }
       var lezer = new FileReader();
       lezer.onload = function () { klaar(String(lezer.result).split(",")[1] || null); };
-      lezer.onerror = function () { mis(new Error("De pdf kon niet worden gelezen. Kies hem opnieuw.")); };
+      lezer.onerror = function () { mis(new Error("De factuur kon niet worden gelezen. Kies hem opnieuw.")); };
       lezer.readAsDataURL(bestand);
     })
       .then(function (pdf) {
         var o = ikOpdracht("inkoop_maken");
-        if (pdf) { o.pdf = pdf; o.pdfnaam = bestand.name; }
+        // Een naam zonder extensie (bijv. van een foto) krijgt die van het soort bestand
+        if (pdf) { o.pdf = pdf; o.pdfnaam = /\.(pdf|jpe?g|png)$/i.test(bestand.name) ? bestand.name : bestand.name + (/png/i.test(bestand.type) ? ".png" : /jpe?g/i.test(bestand.type) ? ".jpg" : ".pdf"); }
         return factuurFunctie(o);
       })
       .then(function (r) {
@@ -3368,8 +3369,8 @@
           (r.prijslijst && r.prijslijst.length ? " " + (r.prijslijst.length === 1 ? "1 wijn staat" : r.prijslijst.length + " wijnen staan") + " nu in de prijslijst, op binnenkort." : "") +
           (r.nietInPrijslijst && r.nietInPrijslijst.length ? " Niet in de prijslijst gelukt: " + r.nietInPrijslijst.join(", ") + ". Voeg die zelf toe." : ""), r.nietInPrijslijst && r.nietInPrijslijst.length ? "fout" : "goed");
         if (r.prijslijst && r.prijslijst.length) laadAlles().catch(function () {});
-        veld("ikbijlage").textContent = r.pdfGemaild ? "De pdf is naar de inbox van e-Boekhouden gemaild. Koppel hem daar aan de boeking."
-          : (r.pdfFout ? r.pdfFout + " " : "") + (r.geboekt ? "Voeg de pdf van de factuur zelf toe aan de boeking in e-Boekhouden." : "");
+        veld("ikbijlage").textContent = r.pdfGemaild ? "De factuur is naar de inbox van e-Boekhouden gemaild. Koppel hem daar aan de boeking."
+          : (r.pdfFout ? r.pdfFout + " " : "") + (r.geboekt ? "Voeg de factuur zelf toe aan de boeking in e-Boekhouden." : "");
         var vr = veld("ikvoorraad");
         vr.textContent = "";
         r.regels.forEach(function (x) { vr.appendChild(el("li", null, x.code + " " + x.omschrijving + ": " + x.aantal + " flessen")); });
@@ -3383,12 +3384,14 @@
       })
       .catch(function (err) { bezig(knop); melding(status, foutTekst(err), "fout"); });
   });
-  // De pdf van de factuur naast het formulier tonen. Alleen in deze browser: hij gaat nergens heen.
+  // De factuur (pdf, of een foto in jpg of png) naast het formulier tonen. Alleen in deze browser: hij gaat
+  // pas bij Inboeken mee, naar de inbox van e-Boekhouden.
   var ikPdfAdres = null;
   var ikPdfDicht = function () {
     if (ikPdfAdres) URL.revokeObjectURL(ikPdfAdres);
     ikPdfAdres = null;
     veld("ikpdfkader").removeAttribute("src");
+    veld("ikbeeld").removeAttribute("src");
     veld("ikpdf").hidden = true;
     veld("ikraster").classList.remove("beheer__inkoop--pdf");
     document.getElementById("ik-pdf").value = "";
@@ -3396,10 +3399,15 @@
   document.getElementById("ik-pdf").addEventListener("change", function () {
     var bestand = this.files[0];
     if (!bestand) return;
-    if (!/pdf$/i.test(bestand.type || bestand.name)) { melding(ikStatus, "Kies een pdf-bestand.", "fout"); this.value = ""; return; }
+    var beeld = /^image\/(jpeg|png)$/i.test(bestand.type) || /\.(jpe?g|png)$/i.test(bestand.name);
+    if (!beeld && !/pdf$/i.test(bestand.type || bestand.name)) { melding(ikStatus, "Kies een pdf, of een foto in jpg of png.", "fout"); this.value = ""; return; }
     if (ikPdfAdres) URL.revokeObjectURL(ikPdfAdres);
     ikPdfAdres = URL.createObjectURL(bestand);
-    veld("ikpdfkader").src = ikPdfAdres;
+    // Een foto in een eigen vak (passend in de breedte), een pdf in het kader
+    veld("ikpdfkader").hidden = beeld;
+    veld("ikbeeldvak").hidden = !beeld;
+    if (beeld) { veld("ikpdfkader").removeAttribute("src"); veld("ikbeeld").src = ikPdfAdres; }
+    else veld("ikpdfkader").src = ikPdfAdres;
     veld("ikpdflink").href = ikPdfAdres;
     veld("ikpdfnaam").textContent = bestand.name;
     veld("ikpdf").hidden = false;

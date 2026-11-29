@@ -974,13 +974,14 @@ const inkoopOpbouwen = async (db, vraag, opdracht) => {
   };
 };
 
-// Mailt de pdf via Resend (dezelfde sleutel en afzender als de functie bestelmail) naar het
-// inbox-adres van e-Boekhouden. Het adres staat alleen in Supabase: secret EBOEKHOUDEN_INBOX.
+// Mailt de factuur (pdf, of een foto in jpg of png) via Resend (dezelfde sleutel en afzender als de
+// functie bestelmail) naar het inbox-adres van e-Boekhouden. Het adres staat alleen in Supabase: secret EBOEKHOUDEN_INBOX.
 const pdfNaarInbox = async (pdf, naam, o) => {
   const aan = Deno.env.get("EBOEKHOUDEN_INBOX"), sleutel = Deno.env.get("RESEND_API_KEY");
-  if (!aan || !sleutel) throw new Melding("De pdf is niet gemaild: het inbox-adres van e-Boekhouden (EBOEKHOUDEN_INBOX) staat nog niet in Supabase.");
-  if (!/^[A-Za-z0-9+/]+=*$/.test(pdf) || pdf.length > 14_000_000) throw new Melding("De pdf is niet gemaild: het bestand is ongeldig of groter dan 10 MB.");
-  const bestand = (naam && /\.pdf$/i.test(naam) ? naam : `Inkoopfactuur ${o.nummer}.pdf`).replace(/[\\/:*?"<>|]/g, "-");
+  if (!aan || !sleutel) throw new Melding("De factuur is niet gemaild: het inbox-adres van e-Boekhouden (EBOEKHOUDEN_INBOX) staat nog niet in Supabase.");
+  if (!/^[A-Za-z0-9+/]+=*$/.test(pdf) || pdf.length > 14_000_000) throw new Melding("De factuur is niet gemaild: het bestand is ongeldig of groter dan 10 MB.");
+  // De naam houdt zijn eigen extensie (pdf, jpg, jpeg of png); zonder herkenbare extensie wordt het een pdf
+  const bestand = (naam && /\.(pdf|jpe?g|png)$/i.test(naam) ? naam : `Inkoopfactuur ${o.nummer}.pdf`).replace(/[\\/:*?"<>|]/g, "-");
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json" },
@@ -991,7 +992,7 @@ const pdfNaarInbox = async (pdf, naam, o) => {
       attachments: [{ filename: bestand, content: pdf }]
     })
   });
-  if (!r.ok) { console.error(`Resend ${r.status}: ${await r.text()}`); throw new Melding("De pdf kon niet naar e-Boekhouden worden gemaild."); }
+  if (!r.ok) { console.error(`Resend ${r.status}: ${await r.text()}`); throw new Melding("De factuur kon niet naar e-Boekhouden worden gemaild."); }
 };
 
 const inkoopMaken = async (db, vraag, opdracht) => {
@@ -1053,7 +1054,7 @@ const inkoopMaken = async (db, vraag, opdracht) => {
   let pdfGemaild = false, pdfFout = "";
   if (pdf) {
     try { await pdfNaarInbox(pdf, schoon(opdracht.pdfnaam, 120), o); pdfGemaild = true; }
-    catch (e) { console.error(e); pdfFout = e instanceof Melding ? e.message : "De pdf kon niet naar e-Boekhouden worden gemaild."; }
+    catch (e) { console.error(e); pdfFout = e instanceof Melding ? e.message : "De factuur kon niet naar e-Boekhouden worden gemaild."; }
   }
   return { geboekt, alGeboekt: !!o.alGeboekt, producten: gemaakt, prijslijst: inPrijslijst, nietInPrijslijst, regels: o.voorbeeld.regels, totaal: o.voorbeeld.totaal, pdfGemaild, pdfFout };
 };

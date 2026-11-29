@@ -1315,6 +1315,10 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__pdfbalk span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tekst-zacht); }
 .beheer__pdfbalk .bestel__terug { margin: 0; }
 .beheer__pdf iframe { flex: 1 1 auto; width: 100%; border: 0; }
+.beheer__pdf iframe[hidden], .beheer__pdfbeeld[hidden] { display: none; }
+/* Een foto van de factuur: zo breed als het vak, scrollen voor de rest */
+.beheer__pdfbeeld { flex: 1 1 auto; overflow: auto; }
+.beheer__pdfbeeld img { display: block; width: 100%; height: auto; }
 @media (max-width: 64rem) {
   .beheer__inkoop--pdf { grid-template-columns: minmax(0, 1fr); }
   .beheer__pdf { position: static; height: 60vh; order: -1; }
