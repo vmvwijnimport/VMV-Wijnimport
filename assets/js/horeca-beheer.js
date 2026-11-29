@@ -1252,7 +1252,9 @@
   var kostenForm = document.getElementById("dropkosten");
   var drop = null;          // de (eerste wijn van de) drop die open staat; null = nieuwe drop
   var dropWeg = [];         // wijnen die bij het wijzigen uit de drop zijn gehaald
-  var MAX_WIJNEN = 3;
+  var MAX_WIJNEN = 3;       // losse wijnen
+  var MAX_PAKKETTEN = 3;
+  var MAX_PAKKETWIJNEN = 4; // wijnen alleen in één pakket
   var dropLink = function (d) { return location.origin + "/drop/?c=" + d.code; };
   // datetime-local werkt met de tijd van de computer; de database met een vast tijdstip
   var lokaal = function (iso) {
@@ -1298,8 +1300,10 @@
     return [d].concat(data.drops.filter(function (x) { return x.groep === d.id && !x.verwijderd; }));
   };
   var dropTitel = function (alles) {
-    var wijnen = alles.filter(function (d) { return d.soort !== "pakket"; });
     var pakket = alles.filter(function (d) { return d.soort === "pakket"; }).map(dropNaam);
+    // Wijnen die alleen in een pakket zitten, staan niet in de titel (behalve zonder pakket)
+    var wijnen = alles.filter(function (d) { return d.soort !== "pakket" && (!pakket.length || d.los !== false); });
+    if (!wijnen.length) return pakket.join(", ");
     var titel = wijnenTitel(wijnen);
     return pakket.length ? titel + " + " + pakket.join(", ") : titel;
   };
@@ -1442,50 +1446,68 @@
   var nummerRegels = function () {
     var regels = Array.prototype.slice.call(veld("dropwijnen").querySelectorAll(".beheer__dropwijn"));
     var meer = data.dropGroep !== false;
+    var pakketten = pakketRegels();
     regels.forEach(function (r, i) {
       r.querySelector(".beheer__dropwijnkop").textContent = regels.length > 1 ? "Wijn " + (i + 1) : "Wijn";
-      r.querySelector("[data-actie=drop-wijnweg]").hidden = regels.length < 2;
+      // Met een pakket mag de laatste losse wijn ook weg: dan zijn er alleen pakketten
+      r.querySelector("[data-actie=drop-wijnweg]").hidden = regels.length < 2 && !pakketten.length;
     });
-    var vol = wijnRegels().length >= MAX_WIJNEN;
-    pagina.querySelector("[data-actie=drop-wijnerbij]").hidden = !meer || vol;
-    var pkKnop = veld("droppakket").querySelector("[data-actie=pakket-wijnerbij]");
-    if (pkKnop) pkKnop.hidden = vol;
+    pagina.querySelector("[data-actie=drop-wijnerbij]").hidden = !meer || regels.length >= MAX_WIJNEN;
+    pakketten.forEach(function (pk, i) {
+      pk.querySelector(".beheer__dropwijnkop").textContent = pakketten.length > 1 ? "Pakket " + (i + 1) : "Pakket";
+      pk.querySelector("[data-actie=pakket-wijnerbij]").hidden = pk.querySelectorAll(".beheer__pakketwijn").length >= MAX_PAKKETWIJNEN;
+      pk.querySelector(".beheer__pakketdelen").hidden = pakketten.length < 2;
+    });
     veld("dropwijnenmelding").hidden = meer;
     toonPakketKnop();
   };
 
-  // ---------- Pakket (supabase/029): een eigen naam en prijs, met flessen van de wijnen hierboven ----------
-  var pakketRegel = function () { return veld("droppakket").querySelector(".beheer__droppakket"); };
+  // ---------- Pakketten (supabase/029): een eigen naam en prijs, met flessen van de wijnen hierboven ----------
+  // Een drop kan tot drie pakketten hebben, ook zonder losse wijnen. Elk pakket heeft zijn eigen wijnen
+  // die alleen in het pakket zitten; met "Deel wijnen met de andere pakketten" kan een pakket ook flessen
+  // van de wijnen van een ander pakket bevatten (dan delen ze die voorraad).
+  var pakketRegels = function () { return Array.prototype.slice.call(veld("droppakket").querySelectorAll(".beheer__droppakket")); };
   var toonPakketKnop = function () {
-    var heeft = !!pakketRegel();
-    pagina.querySelector("[data-actie=drop-pakket]").hidden = heeft || data.dropPakket === false;
+    var n = pakketRegels().length;
+    var knop = pagina.querySelector("[data-actie=drop-pakket]");
+    knop.hidden = n >= MAX_PAKKETTEN || data.dropPakket === false;
+    knop.textContent = n ? "Nog een pakket" : "Pakket toevoegen";
     // "Hooguit los" is alleen nodig als er een pakket is
-    dropForm.querySelectorAll("[data-pakketveld]").forEach(function (v) { v.hidden = !heeft; });
+    dropForm.querySelectorAll("[data-pakketveld]").forEach(function (v) { v.hidden = !n; });
   };
-  // De wijnen hierboven als regels "aantal flessen per pakket"; ingevulde aantallen blijven staan
+  // Per pakket de wijnen die erin kunnen als regels "aantal flessen per pakket": de losse wijnen, de eigen
+  // wijnen van het pakket, en bij "delen" ook die van de andere pakketten. Ingevulde aantallen blijven staan.
   var vulPakketInhoud = function () {
-    var regel = pakketRegel();
-    if (!regel) return;
-    var lijst = regel.querySelector(".beheer__pakketinhoud");
-    var oud = {};
-    lijst.querySelectorAll("input").forEach(function (i) { oud[i.dataset.sleutel] = i.value; });
-    lijst.textContent = "";
-    wijnRegels().forEach(function (w, n) {
-      var p = productVan(Number(w.querySelector(".beheer__dropkeuze").value));
-      var v = el("div", "veld"), i = el("input");
-      i.type = "number"; i.min = "0"; i.max = "24"; i.inputMode = "numeric"; i.autocomplete = "off";
-      i.id = "d-pakket-" + w.dataset.sleutel; i.dataset.sleutel = w.dataset.sleutel;
-      i.value = w.dataset.sleutel in oud ? oud[w.dataset.sleutel] : (regel.beginInhoud && regel.beginInhoud[w.dataset.id]) || "1";
-      var l = el("label", null, (p ? p.producent + ", " + wijnNaam(p) : "Wijn " + (n + 1)) + " ");
-      l.appendChild(el("span", "veld__optioneel", "(flessen per pakket; 0 = niet erin)"));
-      l.htmlFor = i.id;
-      v.appendChild(l); v.appendChild(i);
-      lijst.appendChild(v);
+    var losse = Array.prototype.slice.call(veld("dropwijnen").querySelectorAll(".beheer__dropwijn"));
+    pakketRegels().forEach(function (regel) {
+      var lijst = regel.querySelector(".beheer__pakketinhoud");
+      var delen = pakketRegels().length > 1 && regel.querySelector(".beheer__pakketdelen input").checked;
+      var oud = {};
+      lijst.querySelectorAll("input").forEach(function (i) { oud[i.dataset.sleutel] = i.value; });
+      lijst.textContent = "";
+      var eigen = Array.prototype.slice.call(regel.querySelectorAll(".beheer__pakketwijn"));
+      var anderen = [];
+      if (delen) pakketRegels().forEach(function (pk) { if (pk !== regel) anderen = anderen.concat(Array.prototype.slice.call(pk.querySelectorAll(".beheer__pakketwijn"))); });
+      losse.concat(eigen, anderen).forEach(function (w, n) {
+        var p = productVan(Number(w.querySelector(".beheer__dropkeuze").value));
+        var v = el("div", "veld"), i = el("input");
+        i.type = "number"; i.min = "0"; i.max = "24"; i.inputMode = "numeric"; i.autocomplete = "off";
+        i.id = "d-pakket-" + regel.dataset.sleutel + "-" + w.dataset.sleutel; i.dataset.sleutel = w.dataset.sleutel;
+        // Een wijn van een ander pakket staat standaard op 0
+        var begin = regel.beginInhoud && regel.beginInhoud[w.dataset.id];
+        i.value = w.dataset.sleutel in oud ? oud[w.dataset.sleutel] : begin || (anderen.indexOf(w) >= 0 ? "0" : "1");
+        var l = el("label", null, (p ? p.producent + ", " + wijnNaam(p) : "Wijn " + (n + 1)) + " ");
+        l.appendChild(el("span", "veld__optioneel", anderen.indexOf(w) >= 0 ? "(uit een ander pakket; flessen per pakket, 0 = niet erin)" : "(flessen per pakket; 0 = niet erin)"));
+        l.htmlFor = i.id;
+        v.appendChild(l); v.appendChild(i);
+        lijst.appendChild(v);
+      });
     });
   };
-  var maakPakketRegel = function (d) {
+  var maakPakketRegel = function (d, delen) {
     var regel = el("div", "beheer__dropwijn beheer__droppakket");
     regel.dataset.id = d ? d.id : "";
+    regel.dataset.sleutel = "p" + Date.now() + Math.random().toString(36).slice(2, 6);
     regel.dataset.foto = d && d.foto ? d.foto : "";
     regel.beginInhoud = {};
     ((d && d.inhoud) || []).forEach(function (x) { regel.beginInhoud[x.drop_id] = String(x.aantal); });
@@ -1498,10 +1520,11 @@
       regel.querySelectorAll(".beheer__pakketwijn").forEach(function (w) { if (w.dataset.id) dropWeg.push(Number(w.dataset.id)); });
       regel.remove();
       nummerRegels();
+      vulPakketInhoud();
     });
     kop.appendChild(weg);
     regel.appendChild(kop);
-    var id = "d-pk-" + Date.now();
+    var id = "d-pk-" + regel.dataset.sleutel;
     var invoer = function (plek, label, uitleg, klasse, waarde) {
       var v = el("div", "veld"), i = el("input", klasse);
       i.id = id + "-" + klasse; i.autocomplete = "off";
@@ -1527,6 +1550,13 @@
     velden.appendChild(fotoVeld);
     regel.appendChild(velden);
     regel.appendChild(el("p", "beheer__klein", "Wat zit erin? Kies de wijnen hierboven, of voeg een wijn toe die je alleen in het pakket verkoopt. De flessen gaan af van de voorraad van elke wijn. Het aantal pakketten volgt vanzelf uit die voorraad."));
+    // Met meer pakketten: ook flessen van de wijnen van een ander pakket (gedeelde voorraad)
+    var delenVeld = el("label", "akkoord beheer__pakketdelen"), delenVink = el("input");
+    delenVink.type = "checkbox"; delenVink.checked = !!delen;
+    delenVeld.appendChild(delenVink);
+    delenVeld.appendChild(document.createTextNode(" Deel wijnen met de andere pakketten (ze delen dan de voorraad van die wijnen)"));
+    delenVink.addEventListener("change", vulPakketInhoud);
+    regel.appendChild(delenVeld);
     regel.appendChild(el("div", "beheer__velden beheer__pakketinhoud"));
     var tekstVeld = function (klasse, label, uitleg, waarde) {
       var v = el("div", "veld"), t = el("textarea", klasse);
@@ -1556,14 +1586,14 @@
     var erbij = el("button", "knop knop--secundair beheer__pakketerbij", "Wijn alleen in het pakket");
     erbij.type = "button";
     erbij.dataset.actie = "pakket-wijnerbij";
-    erbij.addEventListener("click", function () { maakWijnRegel(null, true).querySelector("select").focus(); });
+    erbij.addEventListener("click", function () { maakWijnRegel(null, regel).querySelector("select").focus(); });
     regel.appendChild(erbij);
     veld("droppakket").appendChild(regel);
     vulPakketInhoud();
     nummerRegels();
     return regel;
   };
-  // alleenPakket: een wijn die je alleen in het pakket verkoopt (los = false); hij staat in het pakket
+  // alleenPakket: het pakket waarin deze wijn alleen te koop is (los = false); de wijn staat in dat pakket
   var maakWijnRegel = function (d, alleenPakket) {
     var n = wijnRegels().length + 1;
     var regel = el("div", alleenPakket ? "beheer__pakketwijn" : "beheer__dropwijn");
@@ -1666,7 +1696,7 @@
       if (p && !regel.dataset.id && !prijs.value && p.prijs_particulier != null) prijs.value = kaal(p.prijs_particulier);
       vulPakketInhoud();
     });
-    if (alleenPakket) pakketRegel().querySelector(".beheer__pakketwijnen").appendChild(regel);
+    if (alleenPakket) alleenPakket.querySelector(".beheer__pakketwijnen").appendChild(regel);
     else veld("dropwijnen").appendChild(regel);
     nummerRegels();
     vulPakketInhoud();
@@ -1683,12 +1713,19 @@
     if (d) {
       var wijnen = dropWijnen(d);
       veld("dropkop").textContent = "Drop wijzigen: " + dropTitel(wijnen);
-      var pk = wijnen.filter(function (w) { return w.soort === "pakket"; })[0];
-      wijnen.filter(function (w) { return w.soort !== "pakket" && (!pk || w.los !== false); }).forEach(function (w) { maakWijnRegel(w); });
-      if (pk) {
-        maakPakketRegel(pk);
-        wijnen.filter(function (w) { return w.soort !== "pakket" && w.los === false; }).forEach(function (w) { maakWijnRegel(w, true); });
-      }
+      var pks = wijnen.filter(function (w) { return w.soort === "pakket"; });
+      wijnen.filter(function (w) { return w.soort !== "pakket" && (!pks.length || w.los !== false); }).forEach(function (w) { maakWijnRegel(w); });
+      // Een wijn die alleen in een pakket zit, hoort bij het eerste pakket waar hij in zit
+      var eigenaar = {};
+      wijnen.filter(function (w) { return w.soort !== "pakket" && w.los === false; }).forEach(function (w) {
+        var pk = pks.filter(function (x) { return (x.inhoud || []).some(function (f) { return Number(f.drop_id) === w.id; }); })[0] || pks[0];
+        if (pk) eigenaar[w.id] = pk.id;
+      });
+      pks.forEach(function (pk) {
+        var delen = (pk.inhoud || []).some(function (f) { return eigenaar[f.drop_id] && eigenaar[f.drop_id] !== pk.id; });
+        var regel = maakPakketRegel(pk, delen);
+        wijnen.filter(function (w) { return eigenaar[w.id] === pk.id; }).forEach(function (w) { maakWijnRegel(w, regel); });
+      });
       dropForm.max_per_klant.value = d.max_per_klant || "";
       dropForm.open_vanaf.value = lokaal(d.open_vanaf);
       dropForm.open_tot.value = lokaal(d.open_tot);
@@ -1715,34 +1752,38 @@
     if (wijnRegels().length < MAX_WIJNEN) maakWijnRegel(null).querySelector("select").focus();
   });
   pagina.querySelector("[data-actie=drop-pakket]").addEventListener("click", function () {
-    if (!pakketRegel()) maakPakketRegel(null).querySelector("input").focus();
+    if (pakketRegels().length < MAX_PAKKETTEN) maakPakketRegel(null).querySelector("input").focus();
   });
 
   dropForm.addEventListener("submit", function (e) {
     e.preventDefault();
     var status = dropForm.querySelector(".formulier__status");
-    var pk = pakketRegel();
+    var pks = pakketRegels();
     var regels = wijnRegels().map(function (r) {
+      var inPakket = r.closest(".beheer__droppakket");
       return { id: r.dataset.id ? Number(r.dataset.id) : null, foto: r.dataset.foto, sleutel: r.dataset.sleutel,
-               los: !r.classList.contains("beheer__pakketwijn"),
-               max_los: pk && !r.classList.contains("beheer__pakketwijn") ? r.querySelector(".beheer__dropmaxlos").value : "",
+               los: !r.classList.contains("beheer__pakketwijn"), pakket: inPakket ? pks.indexOf(inPakket) : -1,
+               max_los: pks.length && !r.classList.contains("beheer__pakketwijn") ? r.querySelector(".beheer__dropmaxlos").value : "",
                product_id: r.querySelector(".beheer__dropkeuze").value,
                prijs: getal(r.querySelector(".beheer__dropprijs").value),
                aantal: r.querySelector(".beheer__dropaantal").value,
                tekst: r.querySelector(".beheer__droptekst").value, tekst_en: r.querySelector(".beheer__droptekst-en").value };
     });
-    var fout = null;
+    var fout = regels.length ? null : "Kies minstens één wijn, los of in een pakket.";
     regels.forEach(function (w, i) {
-      var welke = !w.los ? " bij de wijn die alleen in het pakket zit" : regels.length > 1 ? " bij wijn " + (i + 1) : "";
+      var welke = !w.los ? " bij de wijn die alleen in " + (pks.length > 1 ? "pakket " + (w.pakket + 1) : "het pakket") + " zit" : regels.length > 1 ? " bij wijn " + (i + 1) : "";
       if (fout) return;
       if (!w.product_id) fout = "Kies een wijn" + welke + ".";
       else if (!(w.prijs > 0)) fout = "Vul de prijs per fles in" + welke + ", alleen in cijfers.";
       else if (w.aantal === "") fout = "Vul het aantal flessen in" + welke + ".";
     });
-    if (!fout && regels.some(function (w, i) { return regels.some(function (x, j) { return j !== i && x.product_id === w.product_id; }); })) fout = "Je hebt dezelfde wijn twee keer gekozen.";
-    var pakket = null;
-    if (!fout && pk) {
-      pakket = {
+    // Dezelfde wijn twee keer mag alleen in twee verschillende pakketten (elk met een eigen voorraad)
+    if (!fout && regels.some(function (w, i) { return regels.some(function (x, j) { return j !== i && x.product_id === w.product_id && (w.los || x.los || w.pakket === x.pakket); }); })) fout = "Je hebt dezelfde wijn twee keer gekozen.";
+    var pakketten = [];
+    pks.forEach(function (pk, n) {
+      if (fout) return;
+      var welk = pks.length > 1 ? "pakket " + (n + 1) : "het pakket";
+      var pakket = {
         id: pk.dataset.id ? Number(pk.dataset.id) : null, soort: "pakket", foto: pk.dataset.foto,
         naam: pk.querySelector(".beheer__pakketnaam").value.trim(), naam_en: pk.querySelector(".beheer__pakketnaam-en").value.trim(),
         prijs: getal(pk.querySelector(":scope > .beheer__velden .beheer__dropprijs").value),
@@ -1751,10 +1792,11 @@
           return { sleutel: i.dataset.sleutel, aantal: parseInt(i.value, 10) || 0 };
         }).filter(function (x) { return x.aantal > 0; })
       };
-      if (!pakket.naam) fout = "Geef het pakket een naam.";
-      else if (!(pakket.prijs > 0)) fout = "Vul de prijs per pakket in, alleen in cijfers.";
-      else if (!pakket.inhoud.length) fout = "Vul in hoeveel flessen van elke wijn in het pakket zitten.";
-    }
+      if (!pakket.naam) fout = "Geef " + welk + " een naam.";
+      else if (!(pakket.prijs > 0)) fout = "Vul de prijs van " + welk + " in, alleen in cijfers.";
+      else if (!pakket.inhoud.length) fout = "Vul in hoeveel flessen van elke wijn in " + welk + " zitten.";
+      pakketten.push(pakket);
+    });
     if (!fout && !dropForm.open_vanaf.value) fout = "Vul in vanaf wanneer de drop open is.";
     if (fout) { melding(status, fout, "fout"); return; }
     var samen = {
@@ -1780,9 +1822,12 @@
         return regels.slice(1).reduce(function (klaar, w) {
           return klaar.then(function () { return bewaar(w, eerste).then(function (id) { ids[w.sleutel] = id; }); });
         }, Promise.resolve()).then(function () {
-          if (!pakket) return;
-          pakket.inhoud = pakket.inhoud.map(function (x) { return { drop_id: ids[x.sleutel], aantal: x.aantal }; });
-          return bewaar(pakket, eerste);
+          return pakketten.reduce(function (klaar, pakket) {
+            return klaar.then(function () {
+              pakket.inhoud = pakket.inhoud.map(function (x) { return { drop_id: ids[x.sleutel], aantal: x.aantal }; });
+              return bewaar(pakket, eerste);
+            });
+          }, Promise.resolve());
         });
       })
       .then(function () {

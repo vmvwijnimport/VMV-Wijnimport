@@ -292,7 +292,7 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         {%- comment -%} Eén tot drie wijnen; de regels maakt horeca-beheer.js (maakWijnRegel) {%- endcomment -%}
         <div class="beheer__dropwijnen" data-veld="dropwijnen"></div>
         <p class="beheer__klein" data-veld="dropwijnenmelding" hidden>Meer wijnen in één drop werkt pas als supabase/026-drop-meer-wijnen.sql is uitgevoerd in Supabase.</p>
-        {%- comment -%} Een pakket met flessen van de wijnen hierboven (supabase/029; maakPakketRegel) {%- endcomment %}
+        {%- comment -%} Tot drie pakketten met flessen van de wijnen hierboven of eigen wijnen (supabase/029; maakPakketRegel). Met een pakket mogen de losse wijnen ook weg {%- endcomment %}
         <div data-veld="droppakket"></div>
         <div class="beheer__knoppen beheer__dropwijnerbij">
           <button class="knop knop--secundair" type="button" data-actie="drop-wijnerbij">Nog een wijn</button>

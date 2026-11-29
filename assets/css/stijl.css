@@ -1539,7 +1539,8 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__pakketwijn { margin-top: var(--s-3); padding: var(--s-3); border: 1px solid var(--lijn); }
 .beheer__pakketwijn .beheer__velden { margin-bottom: 0; }
 .beheer__pakketerbij { margin-top: var(--s-3); }
-.beheer__pakketerbij[hidden] { display: none; }
+.beheer__pakketerbij[hidden], .beheer__pakketdelen[hidden] { display: none; }
+.beheer__pakketdelen { margin: var(--s-2) 0; }
 .beheer__droplos .veld { max-width: 24rem; margin: var(--s-1) 0 0; }
 .beheer__dropwijnbalk { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--s-2); }
 .beheer__dropwijnkop { margin: 0; font-weight: 500; color: var(--zwart); }
