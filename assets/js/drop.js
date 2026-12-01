@@ -230,6 +230,22 @@ document.addEventListener("DOMContentLoaded", function () {
     return e;
   };
   var meer = function (lijst) {
+    // Volgorde: eerst champagne, dan wit, rosé en rood; pakketten na de losse wijnen, en de wijnen in
+    // een pakket op dezelfde manier (hun regio komt van hun eigen drop in de lijst)
+    var regio = {};
+    lijst.forEach(function (a) { if (a.code) regio[a.code] = a.regio; });
+    var KLEUR = { wit: 0, rose: 1, rood: 2 };
+    var plek = function (w) {
+      if (w.soort === "pakket") return 8;
+      return ((w.regio || regio[w.code]) === "Champagne" ? 0 : 4) + (w.kleur in KLEUR ? KLEUR[w.kleur] : 3);
+    };
+    var sorteer = function (rij) {
+      return rij.map(function (w, i) { return { w: w, i: i }; })
+        .sort(function (x, y) { return plek(x.w) - plek(y.w) || x.i - y.i; })
+        .map(function (x) { return x.w; });
+    };
+    lijst = sorteer(lijst);
+    lijst.forEach(function (a) { if (a.soort === "pakket" && a.inhoud) a.inhoud = sorteer(a.inhoud); });
     // Wijnen die alleen in een pakket zitten, krijgen geen eigen tabblad (hun tekst staat bij het pakket)
     var wijnen = lijst.filter(function (a) { return a.naam && a.los !== false; });
     if (!wijnen.length) {
