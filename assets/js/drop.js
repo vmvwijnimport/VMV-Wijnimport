@@ -237,7 +237,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var KLEUR = { wit: 0, rose: 1, rood: 2 };
     var plek = function (w) {
       if (w.soort === "pakket") return 8;
-      return ((w.regio || regio[w.code]) === "Champagne" ? 0 : 4) + (w.kleur in KLEUR ? KLEUR[w.kleur] : 3);
+      // Coteaux Champenois komt uit de Champagne, maar is stille wijn: die telt bij wit, rosé en rood
+      var bubbels = (w.regio || regio[w.code]) === "Champagne" && !/coteaux/i.test([w.wijn, w.naam, w.cuvee].join(" "));
+      return (bubbels ? 0 : 4) + (w.kleur in KLEUR ? KLEUR[w.kleur] : 3);
     };
     var sorteer = function (rij) {
       return rij.map(function (w, i) { return { w: w, i: i }; })
