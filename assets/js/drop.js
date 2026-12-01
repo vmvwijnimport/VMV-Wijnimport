@@ -230,7 +230,7 @@ document.addEventListener("DOMContentLoaded", function () {
     return e;
   };
   var meer = function (lijst) {
-    // Volgorde: eerst champagne, dan wit, rosé en rood; pakketten na de losse wijnen, en de wijnen in
+    // Volgorde: eerst champagne, dan wit, rosé en rood; pakketten na de losse wijnen (goedkoopste eerst), en de wijnen in
     // een pakket op dezelfde manier (hun regio komt van hun eigen drop in de lijst)
     var regio = {};
     lijst.forEach(function (a) { if (a.code) regio[a.code] = a.regio; });
@@ -243,7 +243,11 @@ document.addEventListener("DOMContentLoaded", function () {
     };
     var sorteer = function (rij) {
       return rij.map(function (w, i) { return { w: w, i: i }; })
-        .sort(function (x, y) { return plek(x.w) - plek(y.w) || x.i - y.i; })
+        .sort(function (x, y) {
+          // Pakketten onderling van goedkoop naar duur
+          var prijs = x.w.soort === "pakket" && y.w.soort === "pakket" ? (Number(x.w.prijs) || 0) - (Number(y.w.prijs) || 0) : 0;
+          return plek(x.w) - plek(y.w) || prijs || x.i - y.i;
+        })
         .map(function (x) { return x.w; });
     };
     lijst = sorteer(lijst);
