@@ -1888,6 +1888,9 @@
     });
     if (!fout && !dropForm.open_vanaf.value) fout = "Vul in vanaf wanneer de drop open is.";
     if (fout) { melding(status, fout, "fout"); return; }
+    // Bij wijzigen blijft de eerste wijn de eerste, ook als hij in een pakket zit: anders verandert de link
+    var kop = drop ? regels.map(function (w) { return w.id; }).indexOf(drop.id) : -1;
+    if (kop > 0) regels.unshift(regels.splice(kop, 1)[0]);
     var samen = {
       max_per_klant: dropForm.max_per_klant.value, toon_aantal: dropForm.toon_aantal.checked, gestopt: dropForm.gestopt.checked,
       open_vanaf: new Date(dropForm.open_vanaf.value).toISOString(),
