@@ -70,7 +70,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
   var toon = function () {
     toestand("allocatie");
-    var foto = /^\/assets\/img\/[\w/.-]+$/.test(a.foto || "") ? a.foto : pagina.dataset.foto;
+    // Een foto van de site, een eigen foto uit de backoffice (opslag in Supabase), of de wijngaard
+    var eigen = (a.foto || "").indexOf(pagina.dataset.url + "/storage/v1/object/public/drops/") === 0;
+    var foto = eigen || /^\/assets\/img\/[\w/.-]+$/.test(a.foto || "") ? a.foto : pagina.dataset.foto;
     veld("foto").src = foto;
     if (!a.foto) veld("foto").style.objectPosition = pagina.dataset.positie || "";
     veld("groet").textContent = (EN ? "Dear " : "Beste ") + (a.naam || "") + ",";

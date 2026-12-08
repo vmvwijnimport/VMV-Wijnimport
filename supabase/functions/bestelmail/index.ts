@@ -389,7 +389,10 @@ const tijdstip = (d) => new Date(d).toLocaleString("nl-NL", {
   weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam"
 });
 export const wijnNaam = (p) => `${p.producent} – ${p.naam}${p.jaargang ? ` ${p.jaargang}` : ""}${p.formaat && !["75 cl", "per glas"].includes(p.formaat) ? ` (${p.formaat})` : ""}`;
-const fotoVan = (a) => `${SITE}${/^\/assets\/img\/[\w/.-]+$/.test(a.foto || "") ? a.foto : "/assets/img/achtergrond/les-monts-1.jpg"}`;
+// Een foto van de site, een eigen foto uit de backoffice (opslag "drops"), of de wijngaard van de homepage
+const EIGEN_FOTO = /^https:\/\/iemduldvpylppckpttja\.supabase\.co\/storage\/v1\/object\/public\/drops\/[\w.-]+$/;
+const fotoVan = (a) => EIGEN_FOTO.test(a.foto || "") ? a.foto
+  : `${SITE}${/^\/assets\/img\/[\w/.-]+$/.test(a.foto || "") ? a.foto : "/assets/img/achtergrond/les-monts-1.jpg"}`;
 const tekstAlineas = (a) => String(a.tekst || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)
   .map((x) => alinea(html(x).replace(/\n/g, "<br>"))).join("");
 

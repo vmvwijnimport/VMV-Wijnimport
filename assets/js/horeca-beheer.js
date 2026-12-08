@@ -2452,6 +2452,8 @@
       allocatieForm.reageer_voor.value = lokaal(a.reageer_voor);
       allocatieForm.minder_mag.checked = a.minder_mag;
       allocatieForm.gesloten.checked = a.gesloten;
+      // Een eigen foto staat niet in de lijst: als eigen keuze erbij
+      if (a.foto && !foto.querySelector("option[value='" + a.foto.replace(/'/g, "") + "']")) eigenFotoOptie(a.foto);
       foto.value = a.foto || "";
       alWijnen = [];
       alRijen = (a.allocatie_ontvangers || []).slice().sort(function (x, y) { return x.id - y.id; }).map(function (x) {
@@ -2473,6 +2475,8 @@
       alWijnen = []; alRijen = [];
     }
     allocatieForm.querySelector(".beheer__allocatieweg").hidden = !a;
+    veld("allocatiefotoupload").value = "";
+    toonAllocatieFoto();
     alTeksten();
     vulAllocatieKeuzes();
     tekenVerdeling();
@@ -2480,6 +2484,27 @@
     pagina.querySelector(".beheer__allocatienieuw").hidden = true;
     veld("allocatiekop").focus();
   };
+  // Eigen foto: verkleinen en in de opslag van de drops zetten (uploadFoto), daarna in de keuzelijst
+  var eigenFotoOptie = function (adres) {
+    var o = el("option", null, "Eigen foto");
+    o.value = adres;
+    veld("allocatiefoto").insertBefore(o, veld("allocatiefoto").children[1] || null);
+  };
+  var toonAllocatieFoto = function () {
+    var v = veld("allocatiefoto").value;
+    var site = v.charAt(0) === "/" ? v : "";
+    veld("allocatiefotovak").hidden = !v;
+    if (v) veld("allocatiefotobeeld").src = site ? site : v;
+  };
+  veld("allocatiefoto").addEventListener("change", toonAllocatieFoto);
+  veld("allocatiefotoupload").addEventListener("change", function (e) {
+    if (!e.target.files[0]) return;
+    uploadFoto(e.target.files[0], allocatieForm.querySelector(".formulier__status"), function (adres) {
+      eigenFotoOptie(adres);
+      veld("allocatiefoto").value = adres;
+      toonAllocatieFoto();
+    });
+  });
   var alTeksten = function () {
     var p = alParticulier();
     veld("allocatieklantlabel").textContent = p ? "Persoon toevoegen" : "Restaurant toevoegen";

@@ -505,12 +505,17 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <div class="veld">
           <label for="al-tekst">Tekst <span class="veld__optioneel">(voor iedereen hetzelfde)</span></label>
           <textarea id="al-tekst" name="tekst" rows="9"></textarea>
-          <p class="beheer__klein">Een witregel begint een nieuwe alinea. "Beste [naam]," komt er vanzelf boven; daaronder de wijnen en aantallen van dat restaurant, tot wanneer het kan reageren en een knop naar het portaal.</p>
+          <p class="beheer__klein">Een witregel begint een nieuwe alinea. "Beste [naam]," komt er vanzelf boven; daaronder per ontvanger de wijnen en aantallen, tot wanneer er gereageerd kan worden en een knop (horeca: naar het portaal; particulieren: naar hun eigen pagina om te betalen).</p>
         </div>
         <div class="veld">
-          <label for="al-foto">Foto bovenin de mail</label>
+          <label for="al-foto">Foto bovenin de mail en op de pagina</label>
           <select id="al-foto" name="foto" data-veld="allocatiefoto"></select>
         </div>
+        <div class="veld">
+          <label for="al-fotoupload">Of upload een eigen foto <span class="veld__optioneel">(jpg of png; we maken hem kleiner)</span></label>
+          <input id="al-fotoupload" type="file" accept="image/jpeg,image/png" data-veld="allocatiefotoupload">
+        </div>
+        <div class="beheer__dropfoto" data-veld="allocatiefotovak" hidden><img data-veld="allocatiefotobeeld" alt="De foto bij deze allocatie"></div>
         <label class="akkoord"><input type="checkbox" name="gesloten"> Gesloten: niemand kan nog reageren</label>
 
         <div class="beheer__knoppen">

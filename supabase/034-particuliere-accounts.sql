@@ -6,6 +6,7 @@
 --  account (gekoppeld op het bevestigde e-mailadres), en staan zijn gegevens klaar bij het afrekenen.
 --  Een particulier ziet nooit horecaprijzen: is_goedgekeurd() kijkt alleen naar horecaklanten.
 --  Mails (aanvraag aan VMV, welkom na goedkeuring) gaan via de functie bestelmail (opnieuw plakken).
+--  Ook: bij een allocatie kun je een eigen foto uploaden (beheer_allocatie, onderaan).
 --  Veilig: voegt een tabel en functies toe, en breidt de functie bij een nieuwe gebruiker uit
 --  (de horeca-aanvraag werkt precies zoals eerst).
 -- ------------------------------------------------------------------
@@ -151,3 +152,112 @@ begin
 end $$;
 revoke all on function public.particulier_gegevens(jsonb) from public, anon;
 grant execute on function public.particulier_gegevens(jsonb) to authenticated;
+
+-- ---------- Ook: een eigen foto bij een allocatie (wens van de eigenaar, 8 dec 2026) ----------
+-- beheer_allocatie zoals in 033; alleen de foto mag nu ook een geüploade foto zijn.
+create or replace function public.beheer_allocatie(gegevens jsonb)
+returns bigint
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id   bigint := nullif(gegevens ->> 'id', '')::bigint;
+  v_soort text;
+  o      jsonb;
+  r      jsonb;
+  o_id   bigint;
+  houden bigint[] := '{}';
+  k      public.klanten;
+  oud    public.allocatie_ontvangers;
+  n      int;
+  prijs  numeric;
+begin
+  if not public.is_beheerder() then raise exception 'Geen toegang' using errcode = '42501'; end if;
+  if coalesce(trim(gegevens ->> 'naam'), '') = '' then raise exception 'Geef de allocatie een naam'; end if;
+  if nullif(gegevens ->> 'reageer_voor', '') is null then raise exception 'Vul in tot wanneer er gereageerd kan worden'; end if;
+
+  if v_id is null then
+    insert into public.allocaties (naam, reageer_voor, soort)
+    values (left(trim(gegevens ->> 'naam'), 150), (gegevens ->> 'reageer_voor')::timestamptz,
+            case when gegevens ->> 'soort' = 'particulier' then 'particulier' else 'horeca' end)
+    returning id into v_id;
+  elsif not exists (select 1 from public.allocaties where id = v_id and not verwijderd) then
+    raise exception 'Deze allocatie bestaat niet (meer)';
+  end if;
+  select soort into v_soort from public.allocaties where id = v_id;
+  update public.allocaties set
+    naam = left(trim(gegevens ->> 'naam'), 150),
+    onderwerp = left(coalesce(gegevens ->> 'onderwerp', ''), 150),
+    kop = left(coalesce(gegevens ->> 'kop', ''), 150),
+    tekst = left(coalesce(gegevens ->> 'tekst', ''), 10000),
+    reageer_voor = (gegevens ->> 'reageer_voor')::timestamptz,
+    minder_mag = coalesce((gegevens ->> 'minder_mag')::boolean, false),
+    -- Een foto van de site, of een eigen foto uit de backoffice (opslag "drops" in Supabase)
+    foto = case when coalesce(gegevens ->> 'foto', '') ~ '^/assets/img/[A-Za-z0-9/_.-]+$'
+                  or coalesce(gegevens ->> 'foto', '') ~ '^https://iemduldvpylppckpttja\.supabase\.co/storage/v1/object/public/drops/[A-Za-z0-9._-]+$'
+                then gegevens ->> 'foto' else '' end,
+    gesloten = coalesce((gegevens ->> 'gesloten')::boolean, false)
+  where id = v_id;
+
+  for o in select value from jsonb_array_elements(coalesce(gegevens -> 'ontvangers', '[]')) loop
+    o_id := nullif(o ->> 'id', '')::bigint;
+    if o_id is not null then
+      select * into oud from public.allocatie_ontvangers where id = o_id and allocatie_id = v_id;
+      if oud.id is null then raise exception 'Een ontvanger hoort niet bij deze allocatie'; end if;
+      houden := houden || o_id;
+      continue when oud.status <> 'open';   -- al gereageerd: niets meer aan veranderen
+    end if;
+
+    k := null;
+    if v_soort = 'horeca' and nullif(o ->> 'klant_id', '') is not null then
+      select * into k from public.klanten where id = (o ->> 'klant_id')::uuid;
+      if k.id is null then raise exception 'Een gekozen klant bestaat niet (meer)'; end if;
+    end if;
+    if k.id is null and (coalesce(trim(o ->> 'bedrijfsnaam'), '') = '' or coalesce(o ->> 'email', '') !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then
+      raise exception '%', case when v_soort = 'particulier' then 'Vul bij iedereen de naam en een geldig e-mailadres in'
+                                else 'Vul bij een restaurant zonder account de naam en een geldig e-mailadres in' end;
+    end if;
+
+    if o_id is null then
+      insert into public.allocatie_ontvangers (allocatie_id, klant_id, bedrijfsnaam, contactpersoon, email, code)
+      values (v_id, k.id, coalesce(k.bedrijfsnaam, left(trim(o ->> 'bedrijfsnaam'), 200)),
+              coalesce(k.contactpersoon, left(trim(coalesce(o ->> 'contactpersoon', '')), 200)),
+              coalesce(k.email, lower(trim(o ->> 'email'))),
+              case when v_soort = 'particulier' then substr(replace(gen_random_uuid()::text, '-', ''), 1, 20) end)
+      returning id into o_id;
+      houden := houden || o_id;
+    else
+      update public.allocatie_ontvangers set klant_id = k.id,
+        bedrijfsnaam = coalesce(k.bedrijfsnaam, left(trim(o ->> 'bedrijfsnaam'), 200)),
+        contactpersoon = coalesce(k.contactpersoon, left(trim(coalesce(o ->> 'contactpersoon', '')), 200)),
+        email = coalesce(k.email, lower(trim(o ->> 'email'))),
+        code = case when v_soort = 'particulier' then coalesce(code, substr(replace(gen_random_uuid()::text, '-', ''), 1, 20)) end
+      where id = o_id;
+    end if;
+
+    delete from public.allocatie_regels where ontvanger_id = o_id;
+    n := 0;
+    for r in select value from jsonb_array_elements(coalesce(o -> 'regels', '[]')) loop
+      continue when coalesce((r ->> 'aantal')::int, 0) <= 0;
+      if (r ->> 'aantal')::int > 1200 then raise exception 'Ongeldig aantal'; end if;
+      if not exists (select 1 from public.producten where id = (r ->> 'product_id')::bigint and soort = 'wijn') then
+        raise exception 'Een gekozen wijn bestaat niet (meer)';
+      end if;
+      prijs := null;
+      if v_soort = 'particulier' then
+        prijs := nullif(r ->> 'prijs', '')::numeric;
+        if prijs is null or prijs <= 0 or prijs > 10000 then
+          raise exception 'Vul bij elke wijn de prijs per fles in (incl. btw)';
+        end if;
+      end if;
+      insert into public.allocatie_regels (ontvanger_id, product_id, aantal, prijs)
+      values (o_id, (r ->> 'product_id')::bigint, (r ->> 'aantal')::int, round(prijs, 2));
+      n := n + 1;
+    end loop;
+    if n = 0 then raise exception 'Geef iedereen minstens één fles, of haal hem weg'; end if;
+  end loop;
+
+  delete from public.allocatie_ontvangers
+  where allocatie_id = v_id and status = 'open' and not (id = any (houden));
+  return v_id;
+end $$;
+revoke all on function public.beheer_allocatie(jsonb) from public, anon;
+grant execute on function public.beheer_allocatie(jsonb) to authenticated;
