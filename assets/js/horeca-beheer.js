@@ -62,7 +62,7 @@
   var TYPE_ZAAK = { restaurant: "Restaurant", bar: "Bar", wijnbar: "Wijnbar", slijterij: "Slijterij", overig: "Overig" };
 
   // ---------- Gegevens ----------
-  var data = { bestellingen: [], klanten: [], inst: null, producten: [], hedonist: [], nieuws: [], drops: [], dropBestellingen: [], dropKosten: null };
+  var data = { bestellingen: [], klanten: [], inst: null, producten: [], hedonist: [], nieuws: [], drops: [], dropBestellingen: [], dropKosten: null, allocaties: [] };
   var laadAlles = function () {
     return Promise.all([
       db.from("bestellingen")
@@ -77,7 +77,8 @@
       db.from("drop_bestellingen").select("id, status, aangemaakt_op, regels").neq("status", "vervallen"),
       db.from("drop_instellingen").select("*").maybeSingle(),
       db.from("drops").select("groep").limit(1),
-      db.from("drops").select("soort").limit(1)
+      db.from("drops").select("soort").limit(1),
+      db.from("allocaties").select("*, allocatie_ontvangers(*, allocatie_regels(*))").eq("verwijderd", false).order("aangemaakt_op", { ascending: false })
     ]).then(function (r) {
       // De Hedonist-tabel bestaat pas na supabase/015; zonder die tabel werkt de rest gewoon
       r.slice(0, 4).forEach(function (x) { if (x.error) throw x.error; });
@@ -89,6 +90,8 @@
       data.dropsKlaar = !r[6].error;
       data.dropGroep = !r[9].error;               // meer wijnen in één drop: pas na supabase/026
       data.dropPakket = !r[10].error;             // een pakket in een drop: pas na supabase/029
+      data.allocaties = r[11].error ? [] : r[11].data;   // bestaan pas na supabase/032
+      data.allocatiesKlaar = !r[11].error;
       data.bestellingen = r[0].data;
       data.bestellingen.forEach(function (b) { b.bestelregels.sort(function (x, y) { return x.id - y.id; }); });
       data.klanten = r[1].data;
@@ -149,9 +152,9 @@
     var h = location.hash.slice(1) || "start";
     var m = /^(bestelling|klant|wijn|lijst)-(.+)$/.exec(h);
     // #prijslijst (en het oude #wijnen) is het overzicht van de wijnen met hun prijzen
-    var scherm = m ? m[1] : h === "prijslijst" || h === "wijnen" ? "wijnen" : (["start", "klanten", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "koppelen"].indexOf(h) >= 0 ? h : "bestellingen");
+    var scherm = m ? m[1] : h === "prijslijst" || h === "wijnen" ? "wijnen" : (["start", "klanten", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "allocaties", "koppelen"].indexOf(h) >= 0 ? h : "bestellingen");
     schermen.forEach(function (s) { s.hidden = s.dataset.scherm !== scherm; });
-    var tab = scherm === "klant" || scherm === "klanten" ? "klanten" : ["wijn", "wijnen", "lijst", "koppelen"].indexOf(scherm) >= 0 ? "prijslijst" : ["start", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail"].indexOf(scherm) >= 0 ? scherm : "bestellingen";
+    var tab = scherm === "klant" || scherm === "klanten" ? "klanten" : ["wijn", "wijnen", "lijst", "koppelen"].indexOf(scherm) >= 0 ? "prijslijst" : ["start", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "allocaties"].indexOf(scherm) >= 0 ? scherm : "bestellingen";
     // Bij afdrukken alleen de prijslijst (zie stijl.css, @media print)
     document.body.classList.toggle("drukt-prijslijst", scherm === "lijst");
     pagina.querySelectorAll("[data-tab]").forEach(function (a) {
@@ -180,6 +183,7 @@
     if (scherm === "drops") toonDrops();
     if (scherm === "start") toonStart();
     if (scherm === "nieuwsmail") toonNieuws();
+    if (scherm === "allocaties") toonAllocaties();
     if (scherm === "koppelen") toonKoppelen();
     if (scherm === "lijst") { lijstsoort = m[2] === "particulier" ? "particulier" : "horeca"; toonPrijslijst(); }
   };
@@ -193,6 +197,9 @@
     pagina.querySelector("[data-teller=klanten]").textContent = aanvragen || "";
     var teLeveren = data.hedonist.filter(function (h) { return h.status === "te_leveren"; }).length;
     pagina.querySelector("[data-teller=hedonist]").textContent = teLeveren || "";
+    // Allocaties: hoeveel er nog open staan
+    var alOpenTel = data.allocaties.filter(function (a) { return !a.gesloten && new Date(a.reageer_voor) > new Date(); }).length;
+    pagina.querySelector("[data-teller=allocaties]").textContent = alOpenTel || "";
     var tedoen = [];
     if (nieuw) tedoen.push(nieuw + (nieuw === 1 ? " nieuwe bestelling" : " nieuwe bestellingen"));
     if (teLeveren) tedoen.push(teLeveren + " uit de webwinkel te leveren");
@@ -1156,6 +1163,16 @@
       })
       .catch(function (err) { bezig(knop); melding(plek, vertaal(err), "fout"); });
   };
+  var hbezorging = "";
+  var leverwijze = function (h) { return h.adres === "Ophalen" ? "Ophalen bij Oocker" : h.bezorging || "Verzenden"; };
+  var wijzePlek = function (w) { var i = ["Ophalen bij Oocker", "Bezorgen in Amsterdam", "Verzenden"].indexOf(w); return i < 0 ? 3 : i; };
+  // De stad uit het adres ("Straat 1, 1234 AB Plaats"); bij ophalen geen stad
+  var stadVan = function (h) {
+    if (!h.adres || h.adres === "Ophalen") return "";
+    var deel = String(h.adres).split(",").pop().trim().replace(/^\d{4}\s?[A-Za-z]{2}\s+/, "");
+    // Elk woord met een hoofdletter, zodat "amsterdam" en "Amsterdam" samen staan
+    return deel.toLowerCase().replace(/(^|[\s-])(\S)/g, function (m, voor, letter) { return voor + letter.toUpperCase(); });
+  };
   var toonHedonist = function () {
     var namen = { te_leveren: "Te leveren", geleverd: "Geleverd" };
     pagina.querySelectorAll("[data-hfilter]").forEach(function (k) {
@@ -1166,8 +1183,57 @@
     });
     var doel = veld("hedonistlijst");
     doel.textContent = "";
-    var gekozen = data.hedonist.filter(function (h) { return !hfilter || h.status === hfilter; });
+    var metStatus = data.hedonist.filter(function (h) { return !hfilter || h.status === hfilter; });
+    // Filter op leverwijze: Ophalen bij Oocker, Bezorgen in Amsterdam, Verzenden
+    var wijzen = [];
+    metStatus.forEach(function (h) { var w = leverwijze(h); if (wijzen.indexOf(w) < 0) wijzen.push(w); });
+    wijzen.sort(function (x, y) { return wijzePlek(x) - wijzePlek(y) || x.localeCompare(y, "nl"); });
+    if (hbezorging && wijzen.indexOf(hbezorging) < 0) hbezorging = "";
+    var fk = veld("hbezorgfilter");
+    fk.textContent = "";
+    fk.hidden = wijzen.length < 2 && !hbezorging;
+    [""].concat(wijzen).forEach(function (w) {
+      var n = metStatus.filter(function (h) { return !w || leverwijze(h) === w; }).length;
+      var k = el("button", null, (w || "Alle leverwijzen") + " (" + n + ")");
+      k.type = "button";
+      k.setAttribute("aria-pressed", w === hbezorging ? "true" : "false");
+      k.addEventListener("click", function () { hbezorging = w; toonHedonist(); });
+      fk.appendChild(k);
+    });
+    var gekozen = metStatus.filter(function (h) { return !hbezorging || leverwijze(h) === hbezorging; });
+    // Volgorde: leverwijze, dan stad, dan klant (zijn bestellingen bij elkaar, nieuwste eerst)
+    var klantSleutel = function (h) { return String(h.email || h.naam || "").trim().toLowerCase(); };
+    var naamVan = {};
+    gekozen.forEach(function (h) { var k = klantSleutel(h); if (!(k in naamVan)) naamVan[k] = String(h.naam || "").trim(); });
+    gekozen = gekozen.slice().sort(function (x, y) {
+      return wijzePlek(leverwijze(x)) - wijzePlek(leverwijze(y)) || leverwijze(x).localeCompare(leverwijze(y), "nl") ||
+        stadVan(x).localeCompare(stadVan(y), "nl") ||
+        naamVan[klantSleutel(x)].localeCompare(naamVan[klantSleutel(y)], "nl", { sensitivity: "base" }) ||
+        klantSleutel(x).localeCompare(klantSleutel(y)) || new Date(y.betaald_op) - new Date(x.betaald_op);
+    });
+    var aantalPer = {};
+    gekozen.forEach(function (h) { var k = klantSleutel(h); aantalPer[k] = (aantalPer[k] || 0) + 1; });
+    var vorigeKop = null, vorigeKlant = null, klantVak = null;
     gekozen.forEach(function (h) {
+      // Een kop per leverwijze en stad
+      var kopTekst = leverwijze(h) + (stadVan(h) ? ", " + stadVan(h) : "");
+      if (kopTekst !== vorigeKop) {
+        var n = gekozen.filter(function (x) { return leverwijze(x) + (stadVan(x) ? ", " + stadVan(x) : "") === kopTekst; }).length;
+        doel.appendChild(el("h3", "beheer__producent beheer__hgroep", kopTekst + " (" + n + ")"));
+        vorigeKop = kopTekst; vorigeKlant = null;
+      }
+      // Meer bestellingen van dezelfde klant: samen in een vak met de naam erboven
+      var k = klantSleutel(h);
+      var plek = doel;
+      if (aantalPer[k] > 1) {
+        if (k !== vorigeKlant) {
+          klantVak = el("div", "beheer__hklant");
+          klantVak.appendChild(el("p", "beheer__hklantnaam", h.naam + ", " + aantalPer[k] + " bestellingen"));
+          doel.appendChild(klantVak);
+        }
+        plek = klantVak;
+      }
+      vorigeKlant = k;
       var d = el("details", "bestelling");
       var s = el("summary", "bestelling__kop beheer__hkop");
       var c1 = el("span", "beheer__cel");
@@ -1238,7 +1304,7 @@
         vak.appendChild(fk);
       }
       d.appendChild(vak);
-      doel.appendChild(d);
+      plek.appendChild(d);
     });
     var leeg = veld("hedonistleeg");
     leeg.hidden = gekozen.length > 0;
@@ -2185,6 +2251,416 @@
       .catch(function (err) { vak.checked = !vak.checked; melding(plek, vertaal(err), "fout"); })
       .finally(function () { vak.disabled = false; });
   });
+
+  // ---------- Allocaties (supabase/032) ----------
+  // Wijnen verdelen over restaurants: een tabel met een rij per restaurant en een kolom per wijn.
+  // Opslaan, voorbeeld, proef en versturen; versturen kan alleen na een tweede klik en gaat via de
+  // functie bestelmail (die controleert of je beheerder bent). Wie al gereageerd heeft, staat vast.
+  var allocatieForm = document.getElementById("allocatieformulier");
+  var allocatie = null;     // de allocatie die open staat; null = nieuw
+  var alWijnen = [];        // product-id's, de kolommen
+  var alRijen = [];         // de restaurants: {id, klant_id, bedrijfsnaam, contactpersoon, email, status, gemaild_op, aantallen: {product: n}}
+  var alStatus = function (tekst, soort) { melding(allocatieForm.querySelector(".formulier__status"), tekst, soort); };
+  var alOpen = function (a) { return !a.gesloten && new Date(a.reageer_voor) > new Date(); };
+  var productVan = function (id) { return data.producten.filter(function (p) { return p.id === Number(id); })[0]; };
+  var wijnTekst = function (p) { return p ? p.producent + " – " + p.naam + (p.jaargang ? " " + p.jaargang : "") : "Onbekende wijn"; };
+  var klantVan = function (id) { return data.klanten.filter(function (k) { return k.id === id; })[0]; };
+  var alVast = function (r) { return r.status && r.status !== "open"; };
+
+  var toonAllocaties = function () {
+    veld("allocatiescript").hidden = !!data.allocatiesKlaar;
+    pagina.querySelector(".beheer__allocatienieuw").hidden = !allocatieForm.hidden || !data.allocatiesKlaar;
+    var doel = veld("allocatielijst");
+    doel.textContent = "";
+    data.allocaties.forEach(function (a) {
+      var o = a.allocatie_ontvangers || [];
+      var tel = function (f) { return o.filter(f).length; };
+      var ja = tel(function (x) { return x.status === "geaccepteerd"; }), nee = tel(function (x) { return x.status === "geweigerd"; });
+      var wacht = tel(function (x) { return x.status === "open" && x.gemaild_op; }), concept = tel(function (x) { return !x.gemaild_op; });
+      var d = el("details", "bestelling");
+      var s = el("summary", "bestelling__kop beheer__hkop");
+      var c1 = el("span", "beheer__cel");
+      c1.appendChild(el("strong", null, a.naam));
+      c1.appendChild(el("small", null, "Reageren vóór " + moment(a.reageer_voor)));
+      var c2 = el("span", "beheer__cel");
+      c2.appendChild(el("span", null, o.length + (o.length === 1 ? " restaurant" : " restaurants")));
+      c2.appendChild(el("small", null, [ja ? ja + " geaccepteerd" : "", nee ? nee + " geweigerd" : "", wacht ? wacht + (alOpen(a) ? " wacht" + (wacht === 1 ? "" : "en") : " zonder reactie") : "", concept ? concept + " nog niet gemaild" : ""].filter(Boolean).join(", ") || "Nog geen restaurants"));
+      var c3 = el("span", "beheer__cel beheer__labels");
+      c3.appendChild(el("span", "label label--" + (alOpen(a) ? "ontvangen" : "geleverd"), alOpen(a) ? "Open" : "Gesloten"));
+      s.appendChild(c1); s.appendChild(c2); s.appendChild(c3);
+      var flessen = 0, genomen = 0;
+      o.forEach(function (x) { (x.allocatie_regels || []).forEach(function (r) { flessen += r.aantal; genomen += r.genomen || 0; }); });
+      s.appendChild(el("span", "beheer__cel beheer__bedrag", (ja ? genomen + " van " : "") + flessen + " fl."));
+      d.appendChild(s);
+      var lijst = el("ul", "beheer__mini");
+      o.forEach(function (x) {
+        var li = el("li");
+        li.appendChild(el("strong", null, x.bedrijfsnaam));
+        li.appendChild(el("span", null, alStatusTekst(a, x)));
+        lijst.appendChild(li);
+      });
+      d.appendChild(lijst);
+      var knop = el("button", "knop knop--secundair", "Openen");
+      knop.type = "button";
+      knop.addEventListener("click", function () { openAllocatie(a); });
+      var vak = el("div", "beheer__hknop");
+      vak.appendChild(knop);
+      d.appendChild(vak);
+      doel.appendChild(d);
+    });
+    veld("allocatieleeg").hidden = !data.allocatiesKlaar || data.allocaties.length > 0;
+  };
+  var alStatusTekst = function (a, x) {
+    if (x.status === "geaccepteerd") return "Geaccepteerd " + datum(x.gereageerd_op, true);
+    if (x.status === "geweigerd") return "Geweigerd " + datum(x.gereageerd_op, true);
+    if (!x.gemaild_op) return "Nog niet gemaild";
+    var k = x.klant_id ? klantVan(x.klant_id) : null;
+    var account = k && k.status === "goedgekeurd" ? "" : k ? ", account aangevraagd" : ", nog geen account";
+    return (alOpen(a) ? "Gemaild " + datum(x.gemaild_op, true) + ", wacht op reactie" : "Geen reactie") + account;
+  };
+
+  var openAllocatie = function (a) {
+    allocatie = a;
+    allocatieForm.reset();
+    alStatus();
+    veld("allocatievoorbeeld").hidden = true;
+    delete allocatieForm.querySelector("[data-actie=allocatie-versturen]").dataset.zeker;
+    delete allocatieForm.querySelector("[data-actie=allocatie-verwijderen]").dataset.zeker;
+    veld("allocatienieuwklant").hidden = true;
+    veld("allocatiekop").textContent = a ? "Allocatie: " + a.naam : "Nieuwe allocatie";
+    // De foto bovenin de mail: de wijngaard, of een foto of fles van een producent
+    var foto = veld("allocatiefoto");
+    foto.textContent = "";
+    var optie = function (waarde, tekst) { var o = el("option", null, tekst); o.value = waarde; foto.appendChild(o); };
+    optie("", "De wijngaard (standaard)");
+    siteProducenten.forEach(function (p) {
+      if (p.foto) optie(p.foto, p.naam);
+      if (p.fles) optie(p.fles, p.naam + ", fles");
+    });
+    if (a) {
+      ["naam", "onderwerp", "kop", "tekst"].forEach(function (n) { allocatieForm.elements[n].value = a[n] || ""; });
+      allocatieForm.reageer_voor.value = lokaal(a.reageer_voor);
+      allocatieForm.minder_mag.checked = a.minder_mag;
+      allocatieForm.gesloten.checked = a.gesloten;
+      foto.value = a.foto || "";
+      alWijnen = [];
+      alRijen = (a.allocatie_ontvangers || []).slice().sort(function (x, y) { return x.id - y.id; }).map(function (x) {
+        var rij = { id: x.id, klant_id: x.klant_id, bedrijfsnaam: x.bedrijfsnaam, contactpersoon: x.contactpersoon, email: x.email,
+                    status: x.status, gemaild_op: x.gemaild_op, gereageerd_op: x.gereageerd_op, bestelling_id: x.bestelling_id, aantallen: {}, genomen: {} };
+        (x.allocatie_regels || []).slice().sort(function (p, q) { return p.id - q.id; }).forEach(function (r) {
+          if (alWijnen.indexOf(r.product_id) < 0) alWijnen.push(r.product_id);
+          rij.aantallen[r.product_id] = r.aantal;
+          if (r.genomen != null) rij.genomen[r.product_id] = r.genomen;
+        });
+        return rij;
+      });
+    } else {
+      // Standaard: over een week, om 18.00 uur
+      var d = new Date(Date.now() + 7 * 864e5);
+      d.setHours(18, 0, 0, 0);
+      allocatieForm.reageer_voor.value = lokaal(d.toISOString());
+      alWijnen = []; alRijen = [];
+    }
+    allocatieForm.querySelector(".beheer__allocatieweg").hidden = !a;
+    vulAllocatieKeuzes();
+    tekenVerdeling();
+    allocatieForm.hidden = false;
+    pagina.querySelector(".beheer__allocatienieuw").hidden = true;
+    veld("allocatiekop").focus();
+  };
+  var sluitAllocatie = function () {
+    allocatieForm.hidden = true;
+    allocatie = null;
+    toonAllocaties();
+  };
+
+  // De keuzelijsten voor een wijn en een restaurant
+  var vulAllocatieKeuzes = function () {
+    var wijn = veld("allocatiewijn");
+    wijn.textContent = "";
+    var leeg = el("option", null, "Kies een wijn…"); leeg.value = ""; wijn.appendChild(leeg);
+    var groepen = {};
+    data.producten.filter(function (p) { return p.soort === "wijn" && alWijnen.indexOf(p.id) < 0; }).forEach(function (p) {
+      if (!groepen[p.producent]) { groepen[p.producent] = el("optgroup"); groepen[p.producent].label = p.producent; wijn.appendChild(groepen[p.producent]); }
+      var o = el("option", null, p.naam + (p.jaargang ? " " + p.jaargang : "") + (p.formaat && p.formaat !== "75 cl" ? " (" + p.formaat + ")" : "") + (p.allocatie ? ", allocatie" : "") + (p.actief ? "" : ", verborgen"));
+      o.value = p.id;
+      groepen[p.producent].appendChild(o);
+    });
+    var klant = veld("allocatieklant");
+    klant.textContent = "";
+    leeg = el("option", null, "Kies een restaurant…"); leeg.value = ""; klant.appendChild(leeg);
+    var al = alRijen.map(function (r) { return r.klant_id; });
+    data.klanten.filter(function (k) { return k.status !== "afgewezen" && al.indexOf(k.id) < 0; })
+      .sort(function (x, y) { return x.bedrijfsnaam.localeCompare(y.bedrijfsnaam, "nl"); })
+      .forEach(function (k) {
+        var o = el("option", null, k.bedrijfsnaam + (k.plaats ? ", " + k.plaats : "") + (k.status === "in_afwachting" ? " (aanvraag)" : ""));
+        o.value = k.id;
+        klant.appendChild(o);
+      });
+    var nieuw = el("option", null, "Restaurant zonder account…"); nieuw.value = "nieuw"; klant.appendChild(nieuw);
+  };
+  veld("allocatiewijn").addEventListener("change", function (e) {
+    if (!e.target.value) return;
+    alWijnen.push(Number(e.target.value));
+    vulAllocatieKeuzes();
+    tekenVerdeling();
+  });
+  veld("allocatieklant").addEventListener("change", function (e) {
+    var v = e.target.value;
+    veld("allocatienieuwklant").hidden = v !== "nieuw";
+    if (v === "nieuw") { document.getElementById("al-nk-naam").focus(); return; }
+    if (!v) return;
+    var k = klantVan(v);
+    alRijen.push({ klant_id: k.id, bedrijfsnaam: k.bedrijfsnaam, contactpersoon: k.contactpersoon, email: k.email, status: "open", aantallen: {}, genomen: {} });
+    vulAllocatieKeuzes();
+    tekenVerdeling();
+  });
+  allocatieForm.querySelector("[data-actie=allocatie-nieuwklant]").addEventListener("click", function () {
+    var naam = document.getElementById("al-nk-naam"), contact = document.getElementById("al-nk-contact"), mail = document.getElementById("al-nk-email");
+    var adres = mail.value.trim().toLowerCase();
+    if (!naam.value.trim()) { alStatus("Vul de naam van de zaak in.", "fout"); naam.focus(); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(adres)) { alStatus("Vul een geldig e-mailadres in.", "fout"); mail.focus(); return; }
+    if (alRijen.some(function (r) { return String(r.email).toLowerCase() === adres; })) { alStatus("Dit e-mailadres staat er al in.", "fout"); return; }
+    // Heeft dit adres toch een account? Dan die klant
+    var k = data.klanten.filter(function (x) { return String(x.email).toLowerCase() === adres; })[0];
+    alRijen.push(k ? { klant_id: k.id, bedrijfsnaam: k.bedrijfsnaam, contactpersoon: k.contactpersoon, email: k.email, status: "open", aantallen: {}, genomen: {} }
+                   : { klant_id: null, bedrijfsnaam: naam.value.trim(), contactpersoon: contact.value.trim(), email: adres, status: "open", aantallen: {}, genomen: {} });
+    alStatus(k ? "Dit e-mailadres hoort bij " + k.bedrijfsnaam + ", die al een account heeft. We gebruiken dat account." : "");
+    naam.value = ""; contact.value = ""; mail.value = "";
+    veld("allocatienieuwklant").hidden = true;
+    vulAllocatieKeuzes();
+    tekenVerdeling();
+  });
+
+  // De tabel: een rij per restaurant, een kolom per wijn, en onderaan de totalen
+  var tekenVerdeling = function () {
+    var t = veld("allocatietabel");
+    t.textContent = "";
+    if (!alWijnen.length && !alRijen.length) {
+      t.appendChild(el("caption", "beheer__klein", "Kies hierboven een wijn en een restaurant om te beginnen."));
+      return;
+    }
+    var kop = t.appendChild(el("thead")).appendChild(el("tr"));
+    kop.appendChild(el("th", null, "Restaurant"));
+    alWijnen.forEach(function (id) {
+      var p = productVan(id);
+      var th = el("th", "beheer__verdeelwijn");
+      th.appendChild(el("span", null, p ? p.naam + (p.jaargang ? " " + p.jaargang : "") + (p.formaat && p.formaat !== "75 cl" ? " (" + p.formaat + ")" : "") : "Onbekende wijn"));
+      if (p) th.appendChild(el("small", null, p.producent + ", " + euro(p.prijs_ex) + " excl. btw"));
+      if (!alRijen.some(function (r) { return alVast(r) && r.aantallen[id]; })) {
+        var weg = el("button", "beheer__tekstknop", "Weghalen");
+        weg.type = "button";
+        weg.addEventListener("click", function () {
+          alWijnen.splice(alWijnen.indexOf(id), 1);
+          alRijen.forEach(function (r) { delete r.aantallen[id]; });
+          vulAllocatieKeuzes();
+          tekenVerdeling();
+        });
+        th.appendChild(weg);
+      }
+      kop.appendChild(th);
+    });
+    kop.appendChild(el("th", null, "Status"));
+    kop.appendChild(el("th"));
+    var body = t.appendChild(el("tbody"));
+    alRijen.forEach(function (r, i) {
+      var tr = body.appendChild(el("tr"));
+      var th = el("th");
+      th.appendChild(el("strong", null, r.bedrijfsnaam));
+      var k = r.klant_id ? klantVan(r.klant_id) : null;
+      th.appendChild(el("small", null, (r.contactpersoon ? r.contactpersoon + ", " : "") + r.email + (k && k.status === "goedgekeurd" ? "" : k ? " (account aangevraagd)" : " (nog geen account)")));
+      tr.appendChild(th);
+      alWijnen.forEach(function (id) {
+        var td = el("td", "beheer__getal");
+        if (alVast(r)) {
+          td.textContent = r.status === "geaccepteerd" && r.genomen[id] != null && r.genomen[id] !== r.aantallen[id]
+            ? r.genomen[id] + " van " + (r.aantallen[id] || 0) : String(r.aantallen[id] || "–");
+        } else {
+          var invoer = el("input", "beheer__verdeelaantal");
+          invoer.type = "number"; invoer.min = "0"; invoer.max = "1200"; invoer.inputMode = "numeric";
+          invoer.value = r.aantallen[id] || "";
+          invoer.setAttribute("aria-label", "Flessen " + wijnTekst(productVan(id)) + " voor " + r.bedrijfsnaam);
+          invoer.addEventListener("input", function () {
+            var n = parseInt(invoer.value, 10);
+            if (n > 0) r.aantallen[id] = n; else delete r.aantallen[id];
+            tekenTotalen();
+          });
+          td.appendChild(invoer);
+        }
+        tr.appendChild(td);
+      });
+      var st = el("td");
+      st.appendChild(el("span", null, allocatie && r.id ? alStatusTekst(allocatie, r) : "Nog niet opgeslagen"));
+      var b = r.bestelling_id && data.bestellingen.filter(function (x) { return x.id === r.bestelling_id; })[0];
+      if (b) {
+        var a = el("a", null, b.bestelnummer);
+        a.href = "#bestelling-" + b.id;
+        st.appendChild(el("br"));
+        st.appendChild(a);
+      }
+      tr.appendChild(st);
+      var acties = el("td", "beheer__verdeelacties");
+      if (r.id) {
+        var vb = el("button", "beheer__tekstknop", "Voorbeeld");
+        vb.type = "button";
+        vb.addEventListener("click", function () { allocatieVoorbeeld(r.id, vb); });
+        acties.appendChild(vb);
+      }
+      if (!alVast(r)) {
+        if (r.id && r.gemaild_op) {
+          var opnieuw = el("button", "beheer__tekstknop", "Opnieuw mailen");
+          opnieuw.type = "button";
+          opnieuw.addEventListener("click", function () { allocatieVersturen(opnieuw, [r.id]); });
+          acties.appendChild(opnieuw);
+        }
+        var weg = el("button", "beheer__tekstknop", "Weghalen");
+        weg.type = "button";
+        weg.addEventListener("click", function () { alRijen.splice(i, 1); vulAllocatieKeuzes(); tekenVerdeling(); });
+        acties.appendChild(weg);
+      }
+      tr.appendChild(acties);
+    });
+    t.appendChild(el("tfoot"));
+    tekenTotalen();
+  };
+  var tekenTotalen = function () {
+    var voet = veld("allocatietabel").querySelector("tfoot");
+    if (!voet) return;
+    voet.textContent = "";
+    var rij = function (label, waarde) {
+      var tr = voet.appendChild(el("tr"));
+      tr.appendChild(el("th", null, label));
+      alWijnen.forEach(function (id) { tr.appendChild(el("td", "beheer__getal", String(waarde(id)))); });
+      tr.appendChild(el("td")); tr.appendChild(el("td"));
+    };
+    var som = function (f) { return function (id) { return alRijen.reduce(function (s, r) { return s + (f(r, id) || 0); }, 0); }; };
+    rij("Verdeeld", som(function (r, id) { return r.aantallen[id]; }));
+    if (alRijen.some(function (r) { return r.status === "geaccepteerd"; })) {
+      rij("Geaccepteerd", som(function (r, id) { return r.status === "geaccepteerd" ? (r.genomen[id] != null ? r.genomen[id] : r.aantallen[id]) : 0; }));
+    }
+  };
+
+  // Opslaan; geeft het id van de allocatie terug
+  var bewaarAllocatie = function () {
+    var f = allocatieForm;
+    if (!f.naam.value.trim()) { f.naam.focus(); return Promise.reject(new Error("Geef de allocatie een naam.")); }
+    if (!f.reageer_voor.value) { f.reageer_voor.focus(); return Promise.reject(new Error("Vul in tot wanneer restaurants kunnen reageren.")); }
+    var leeg = alRijen.filter(function (r) { return !alVast(r) && !alWijnen.some(function (id) { return r.aantallen[id] > 0; }); })[0];
+    if (leeg) return Promise.reject(new Error("Geef " + leeg.bedrijfsnaam + " minstens één fles, of haal het restaurant weg."));
+    var gegevens = {
+      id: allocatie ? allocatie.id : "", naam: f.naam.value.trim(), onderwerp: f.onderwerp.value.trim(), kop: f.kop.value.trim(),
+      tekst: f.tekst.value.trim(), reageer_voor: new Date(f.reageer_voor.value).toISOString(),
+      minder_mag: f.minder_mag.checked, gesloten: f.gesloten.checked, foto: f.foto.value,
+      ontvangers: alRijen.map(function (r) {
+        return { id: r.id || "", klant_id: r.klant_id || "", bedrijfsnaam: r.bedrijfsnaam, contactpersoon: r.contactpersoon || "", email: r.email,
+                 regels: alWijnen.filter(function (id) { return r.aantallen[id] > 0; }).map(function (id) { return { product_id: id, aantal: r.aantallen[id] }; }) };
+      })
+    };
+    return db.rpc("beheer_allocatie", { gegevens: gegevens })
+      .then(function (r) { if (r.error) throw r.error; return laadAlles().then(function () { return r.data; }); })
+      .then(function (id) {
+        // Opnieuw openen met wat er nu in de database staat (met de nummers van de nieuwe restaurants)
+        var a = data.allocaties.filter(function (x) { return x.id === id; })[0];
+        var voorbeeld = !veld("allocatievoorbeeld").hidden;
+        if (a) openAllocatie(a);
+        veld("allocatievoorbeeld").hidden = !voorbeeld;
+        tellers();
+        return id;
+      });
+  };
+  var alFout = function (err) {
+    var m = (err && err.message) || "";
+    // Meldingen van de database en de functie zijn al in gewoon Nederlands
+    alStatus(/allocatie|restaurant|klant|wijn|fles|e-mail|onderwerp|^vul |^geef |^kies |^voeg |gesloten|datum/i.test(m) ? m.replace(/\.?$/, ".") : vertaal(err), "fout");
+  };
+  allocatieForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var knop = allocatieForm.querySelector("button[type=submit]");
+    alStatus();
+    bezig(knop, "Opslaan…");
+    bewaarAllocatie()
+      .then(function () { alStatus("De allocatie is opgeslagen. Er is nog niets gemaild.", "goed"); })
+      .catch(alFout)
+      .finally(function () { bezig(knop); });
+  });
+  var allocatieVoorbeeld = function (ontvanger, knop) {
+    alStatus();
+    bezig(knop, "Bezig…");
+    bewaarAllocatie()
+      .then(function (id) {
+        var o = ontvanger || (alRijen.filter(function (r) { return !alVast(r); })[0] || alRijen[0] || {}).id;
+        return nieuwsFunctie({ allocatie: { id: id, soort: "voorbeeld", ontvanger: o } }).then(function (d) {
+          var rij = alRijen.filter(function (r) { return r.id === o; })[0];
+          var vak = veld("allocatievoorbeeld");
+          vak.hidden = false;
+          veld("allocatievoorbeeldvoor").textContent = rij ? "voor " + rij.bedrijfsnaam + ", onderwerp: " + d.onderwerp : "";
+          vak.querySelector("iframe").srcdoc = d.html;
+          vak.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      })
+      .catch(alFout)
+      .finally(function () { bezig(knop); });
+  };
+  allocatieForm.querySelector("[data-actie=allocatie-voorbeeld]").addEventListener("click", function () { allocatieVoorbeeld(null, this); });
+  allocatieForm.querySelector("[data-actie=allocatie-proef]").addEventListener("click", function () {
+    var knop = this;
+    alStatus();
+    bezig(knop, "Versturen…");
+    bewaarAllocatie()
+      .then(function (id) {
+        var o = (alRijen.filter(function (r) { return !alVast(r); })[0] || alRijen[0] || {}).id;
+        return nieuwsFunctie({ allocatie: { id: id, soort: "proef", ontvanger: o } });
+      })
+      .then(function () { alStatus("Proefmail verstuurd naar info@, met de allocatie van het eerste restaurant.", "goed"); })
+      .catch(alFout)
+      .finally(function () { bezig(knop); });
+  });
+  // Versturen naar de restaurants die nog geen mail kregen (of, met "opnieuw", naar dat ene restaurant)
+  var allocatieVersturen = function (knop, opnieuw) {
+    var f = allocatieForm;
+    var naar = opnieuw ? opnieuw.length : alRijen.filter(function (r) { return !alVast(r) && !r.gemaild_op; }).length;
+    if (!naar) { alStatus("Alle restaurants hebben de mail al gekregen.", "fout"); return; }
+    if (!f.onderwerp.value.trim() || !f.tekst.value.trim()) { alStatus("Vul een onderwerp en een tekst voor de mail in.", "fout"); (f.onderwerp.value.trim() ? f.tekst : f.onderwerp).focus(); return; }
+    if (!knop.dataset.zeker) {
+      knop.dataset.zeker = "1";
+      knop.dataset.oud = knop.textContent;
+      knop.textContent = "Zeker weten? Klik nogmaals om naar " + naar + (naar === 1 ? " restaurant" : " restaurants") + " te mailen";
+      return;
+    }
+    alStatus();
+    knop.textContent = knop.dataset.oud;
+    delete knop.dataset.zeker;
+    bezig(knop, "Versturen…");
+    bewaarAllocatie()
+      .then(function (id) { return nieuwsFunctie({ allocatie: { id: id, soort: "versturen", opnieuw: opnieuw || [] } }); })
+      .then(function (d) {
+        return laadAlles().then(function () {
+          var a = data.allocaties.filter(function (x) { return allocatie && x.id === allocatie.id; })[0];
+          if (a) openAllocatie(a);
+          alStatus("Verstuurd naar " + d.verstuurd + (d.verstuurd === 1 ? " restaurant." : " restaurants."), "goed");
+        });
+      })
+      .catch(alFout)
+      .finally(function () { if (knop.isConnected) bezig(knop); });
+  };
+  allocatieForm.querySelector("[data-actie=allocatie-versturen]").addEventListener("click", function () { allocatieVersturen(this, null); });
+  allocatieForm.querySelector("[data-actie=allocatie-annuleer]").addEventListener("click", sluitAllocatie);
+  allocatieForm.querySelector("[data-actie=allocatie-verwijderen]").addEventListener("click", function () {
+    var knop = this;
+    if (!allocatie) return;
+    if (!knop.dataset.zeker) { knop.dataset.zeker = "1"; knop.textContent = "Zeker weten? Klik nogmaals om te verwijderen"; return; }
+    bezig(knop, "Verwijderen…");
+    db.rpc("beheer_allocatie_verwijderen", { allocatie: allocatie.id })
+      .then(function (r) { if (r.error) throw r.error; return laadAlles(); })
+      .then(function () {
+        bezig(knop); knop.textContent = "Allocatie verwijderen"; delete knop.dataset.zeker;
+        sluitAllocatie();
+        tellers();
+        melding(veld("allocatiemelding"), "De allocatie is verwijderd. Bestellingen die eruit kwamen blijven bestaan.", "goed");
+      })
+      .catch(function (err) { bezig(knop); alFout(err); });
+  });
+  pagina.querySelector("[data-actie=allocatie-nieuw]").addEventListener("click", function () { melding(veld("allocatiemelding")); openAllocatie(null); });
 
   // ---------- Prijslijst: afdrukken of als PDF bewaren ----------
   // Horeca: prijzen excl. btw, met de voorwaarden uit de instellingen. Particulier: de particuliere

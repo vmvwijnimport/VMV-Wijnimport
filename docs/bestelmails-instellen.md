@@ -128,3 +128,10 @@ De volgorde is belangrijk:
 1. **Supabase → Edge Functions → Secrets:** voeg toe met de naam **`EBOEKHOUDEN_INBOX`** en als waarde het e-mailadres waarmee je documenten in e-Boekhouden zet. Het mailen gebruikt de Resend-sleutel en afzender die er al zijn voor de bestelmails.
 2. **Supabase → Edge Functions → factuur → Code:** vervang alles door de inhoud van `supabase/functions/factuur/index.ts` en klik op **Deploy**.
 3. Zeg "zet het live".
+
+## Update 8 dec: allocaties
+
+1. Supabase → SQL Editor → New query: plak de inhoud van `supabase/032-allocaties.sql` en klik op Run.
+2. Supabase → Edge Functions → bestelmail → Code: vervang alles door de nieuwe `supabase/functions/bestelmail/index.ts` en klik op Deploy.
+3. Zeg tegen Claude "zet het live".
+4. Maak in de backoffice onder Allocaties een kleine proef: één wijn, één restaurant (bijvoorbeeld je eigen zaak), en stuur eerst een proefmail naar info@.

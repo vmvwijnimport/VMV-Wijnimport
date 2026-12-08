@@ -165,6 +165,8 @@ description: Besloten portaal voor horecaklanten van VMV Wijnimport.
       <p>Ingelogd als <strong data-veld="bedrijfsnaam"></strong></p>
       <button class="knop knop--secundair" type="button" data-actie="uitloggen">Uitloggen</button>
     </div>
+    {%- comment -%} Allocaties voor deze klant (supabase/032; assets/js/horeca-allocaties.js) {%- endcomment %}
+    <section class="allocaties" id="allocaties" aria-labelledby="allocaties-kop" hidden></section>
     <nav class="tabbladen" aria-label="Horecaportaal">
       <a href="#bestellen-horeca" data-tab="bestellen">Bestellen</a>
       <a href="#je-bestellingen" data-tab="je-bestellingen">Je bestellingen <span data-teller="bestellingen"></span></a>
@@ -229,4 +231,5 @@ description: Besloten portaal voor horecaklanten van VMV Wijnimport.
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="{{ '/assets/js/horeca-portaal.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
 <script src="{{ '/assets/js/horeca-bestellen.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
+<script src="{{ '/assets/js/horeca-allocaties.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
 <script src="{{ '/assets/js/horeca.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

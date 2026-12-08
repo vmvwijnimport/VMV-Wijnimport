@@ -87,6 +87,7 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <p class="beheer__groep">Klanten</p>
         <a href="#klanten" data-tab="klanten">Horecaklanten <span data-teller="klanten"></span></a>
         <a href="#nieuwsmail" data-tab="nieuwsmail">Nieuwsmail</a>
+        <a href="#allocaties" data-tab="allocaties">Allocaties <span data-teller="allocaties"></span></a>
         <p class="beheer__groep">Facturen</p>
         <a href="#factuur" data-tab="factuur">Losse factuur</a>
         <a href="#inkoop" data-tab="inkoop">Inkoopfactuur</a>
@@ -273,7 +274,9 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <button type="button" data-hfilter="geleverd" aria-pressed="false">Geleverd</button>
         <button type="button" data-hfilter="" aria-pressed="false">Alle</button>
       </div>
-      <p class="beheer__klein beheer__lijstuitleg">Betaalde bestellingen van particulieren: Hedonist-glazen en wijn uit een drop. Klik op een bestelling voor de gegevens. Na de betaling zetten we de factuur vanzelf klaar in e-Boekhouden; hij wordt niet gemaild, dat doe je zelf vanuit e-Boekhouden.</p>
+      {%- comment -%} Filter op leverwijze; de knoppen maakt horeca-beheer.js (toonHedonist) {%- endcomment %}
+      <div class="regiokeuze beheer__filter" role="group" aria-label="Filter op leverwijze" data-veld="hbezorgfilter"></div>
+      <p class="beheer__klein beheer__lijstuitleg">Betaalde bestellingen van particulieren: Hedonist-glazen en wijn uit een drop. Gesorteerd op leverwijze en stad; bestellingen van dezelfde klant staan bij elkaar. Klik op een bestelling voor de gegevens. Na de betaling zetten we de factuur vanzelf klaar in e-Boekhouden; hij wordt niet gemaild, dat doe je zelf vanuit e-Boekhouden.</p>
       <p class="formulier__status" data-veld="hedonistmelding" role="status" aria-live="polite"></p>
       <div class="beheer__hedonist" data-veld="hedonistlijst"></div>
       <p class="beheer__leeg" data-veld="hedonistleeg" hidden></p>
@@ -409,6 +412,103 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <h2 class="beheer__producent">Voorbeeld</h2>
         <iframe title="Voorbeeld van de nieuwsmail" sandbox=""></iframe>
       </div>
+    </div>
+
+    {%- comment -%}
+      Allocaties (supabase/032): wijnen verdelen over restaurants. Elk restaurant krijgt een mail met de tekst
+      (voor iedereen hetzelfde) en zijn eigen allocatie, en accepteert of weigert in het horecaportaal.
+      De tabel om te verdelen maakt horeca-beheer.js (toonAllocatie).
+    {%- endcomment %}
+    <div data-scherm="allocaties" hidden>
+      <p class="beheer__uitleg">Verdeel wijnen over restaurants. Elk restaurant krijgt een mail met jouw tekst en zijn eigen wijnen en aantallen, en accepteert of weigert in het horecaportaal, vóór de datum die je kiest. Accepteren wordt meteen een bevestigde bestelling tegen de horecaprijs. Een restaurant zonder account krijgt de vraag er een aan te vragen; na jouw goedkeuring ziet het de allocatie in het portaal.</p>
+      <p class="formulier__status" data-veld="allocatiemelding" role="status" aria-live="polite"></p>
+      <p class="beheer__klein" data-veld="allocatiescript" hidden>Allocaties werken pas als supabase/032-allocaties.sql is uitgevoerd in Supabase en de functie bestelmail opnieuw is geplakt.</p>
+      <div class="beheer__knoppen beheer__allocatienieuw">
+        <button class="knop knop--primair" type="button" data-actie="allocatie-nieuw">Nieuwe allocatie</button>
+      </div>
+
+      <form class="formulier beheer__formulier beheer__allocatieform" id="allocatieformulier" hidden novalidate>
+        <h2 class="beheer__tussenkop" data-veld="allocatiekop" tabindex="-1">Nieuwe allocatie</h2>
+        <div class="beheer__velden">
+          <div class="veld">
+            <label for="al-naam">Naam <span class="veld__optioneel">(alleen voor jou, bijv. "Brochet 2024")</span></label>
+            <input id="al-naam" name="naam" maxlength="150" autocomplete="off" required>
+          </div>
+          <div class="veld">
+            <label for="al-voor">Reageren vóór</label>
+            <input id="al-voor" name="reageer_voor" type="datetime-local" required>
+          </div>
+        </div>
+        <label class="akkoord"><input type="checkbox" name="minder_mag"> Restaurants mogen ook minder flessen nemen</label>
+
+        <h3 class="beheer__producent">Verdelen</h3>
+        <p class="beheer__klein">Voeg de wijnen en de restaurants toe en vul per restaurant in hoeveel flessen het krijgt. Wie al gereageerd heeft, kun je niet meer wijzigen.</p>
+        <div class="beheer__velden beheer__allocatiekeuze">
+          <div class="veld">
+            <label for="al-wijn">Wijn toevoegen</label>
+            <select id="al-wijn" data-veld="allocatiewijn"></select>
+          </div>
+          <div class="veld">
+            <label for="al-klant">Restaurant toevoegen</label>
+            <select id="al-klant" data-veld="allocatieklant"></select>
+          </div>
+        </div>
+        <div class="beheer__velden beheer__allocatienieuwklant" data-veld="allocatienieuwklant" hidden>
+          <div class="veld">
+            <label for="al-nk-naam">Naam van de zaak</label>
+            <input id="al-nk-naam" maxlength="200" autocomplete="off">
+          </div>
+          <div class="veld">
+            <label for="al-nk-contact">Contactpersoon <span class="veld__optioneel">(niet verplicht)</span></label>
+            <input id="al-nk-contact" maxlength="200" autocomplete="off">
+          </div>
+          <div class="veld">
+            <label for="al-nk-email">E-mailadres</label>
+            <input id="al-nk-email" type="email" maxlength="200" autocomplete="off">
+          </div>
+          <div class="beheer__knoppen">
+            <button class="knop knop--secundair" type="button" data-actie="allocatie-nieuwklant">Toevoegen</button>
+          </div>
+        </div>
+        <div class="beheer__tabel beheer__verdeel"><table data-veld="allocatietabel"></table></div>
+
+        <h3 class="beheer__producent">De mail</h3>
+        <div class="veld">
+          <label for="al-onderwerp">Onderwerp</label>
+          <input id="al-onderwerp" name="onderwerp" maxlength="150" autocomplete="off">
+        </div>
+        <div class="veld">
+          <label for="al-kop">Kop in de mail <span class="veld__optioneel">(leeg = het onderwerp)</span></label>
+          <input id="al-kop" name="kop" maxlength="150" autocomplete="off">
+        </div>
+        <div class="veld">
+          <label for="al-tekst">Tekst <span class="veld__optioneel">(voor iedereen hetzelfde)</span></label>
+          <textarea id="al-tekst" name="tekst" rows="9"></textarea>
+          <p class="beheer__klein">Een witregel begint een nieuwe alinea. "Beste [naam]," komt er vanzelf boven; daaronder de wijnen en aantallen van dat restaurant, tot wanneer het kan reageren en een knop naar het portaal.</p>
+        </div>
+        <div class="veld">
+          <label for="al-foto">Foto bovenin de mail</label>
+          <select id="al-foto" name="foto" data-veld="allocatiefoto"></select>
+        </div>
+        <label class="akkoord"><input type="checkbox" name="gesloten"> Gesloten: restaurants kunnen niet meer reageren</label>
+
+        <div class="beheer__knoppen">
+          <button class="knop knop--primair" type="submit">Opslaan</button>
+          <button class="knop knop--secundair" type="button" data-actie="allocatie-voorbeeld">Voorbeeld bekijken</button>
+          <button class="knop knop--secundair" type="button" data-actie="allocatie-proef">Proefmail naar info@</button>
+          <button class="knop knop--secundair" type="button" data-actie="allocatie-versturen">Versturen</button>
+          <button class="knop knop--secundair" type="button" data-actie="allocatie-annuleer">Sluiten</button>
+        </div>
+        <p class="formulier__status" role="status" aria-live="polite"></p>
+        <div class="beheer__voorbeeld" data-veld="allocatievoorbeeld" hidden>
+          <h3 class="beheer__producent">Voorbeeld <span class="beheer__klein" data-veld="allocatievoorbeeldvoor"></span></h3>
+          <iframe title="Voorbeeld van de allocatiemail" sandbox=""></iframe>
+        </div>
+        <p class="beheer__knoppen beheer__allocatieweg"><button class="knop knop--secundair" type="button" data-actie="allocatie-verwijderen">Allocatie verwijderen</button></p>
+      </form>
+
+      <div class="beheer__hedonist beheer__allocaties" data-veld="allocatielijst"></div>
+      <p class="beheer__leeg" data-veld="allocatieleeg" hidden>Er zijn nog geen allocaties.</p>
     </div>
 
     {%- comment -%} Prijslijst afdrukken of als PDF bewaren, voor horeca of particulier {%- endcomment -%}
@@ -856,6 +956,6 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
 </section>
 
 {%- comment -%} Producenten van de site: om bij een nieuwe wijn de regio en de link naar de producentpagina in te vullen {%- endcomment -%}
-<script type="application/json" id="beheer-producenten">[{%- for p in site.producenten -%}{"naam": {{ p.naam | jsonify }}, "regio": {{ p.regio | jsonify }}, "plaats": {{ p.plaats | jsonify }}, "slug": {{ p.slug | jsonify }}}{% unless forloop.last %},{% endunless %}{%- endfor -%}]</script>
+<script type="application/json" id="beheer-producenten">[{%- for p in site.producenten -%}{"naam": {{ p.naam | jsonify }}, "regio": {{ p.regio | jsonify }}, "plaats": {{ p.plaats | jsonify }}, "slug": {{ p.slug | jsonify }}, "foto": {{ p.foto | jsonify }}, "fles": {{ p.lijst_foto | jsonify }}}{% unless forloop.last %},{% endunless %}{%- endfor -%}]</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="{{ '/assets/js/horeca-beheer.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

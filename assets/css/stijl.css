@@ -1094,6 +1094,29 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__invoer:focus { outline: 2px solid var(--rood); outline-offset: 0; border-color: var(--rood); }
 .beheer__bedrag { text-align: right; font-variant-numeric: tabular-nums; color: var(--zwart); }
 /* Voorstel van VMV in het portaal */
+/* Allocaties in het portaal (supabase/032) */
+.allocaties { margin: 0 0 var(--s-6); }
+.allocaties[hidden] { display: none; }
+.allocaties__kop { margin: 0 0 var(--s-3); font-size: var(--fs-h2); font-weight: 300; color: var(--zwart); }
+.allocatie { max-width: 46rem; margin: 0 0 var(--s-3); padding: var(--s-4); background: var(--champagne-licht); }
+.allocatie--klaar { background: var(--wit); border: 1px solid var(--lijn); }
+.allocatie__naam { margin: 0 0 var(--s-2); font-size: var(--fs-h3); font-weight: 300; color: var(--zwart); }
+.allocatie__tekst { font-family: var(--font-tekst); font-size: var(--fs-intro); line-height: 1.55; color: var(--tekst); }
+.allocatie__tekst p { margin: 0 0 var(--s-2); }
+.allocatie__wijnen { margin: var(--s-3) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--zwart); }
+.allocatie__wijn { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: 12px 0; border-bottom: 1px solid var(--lijn); }
+.allocatie__wijnnaam { display: grid; color: var(--zwart); }
+.allocatie__wijnnaam small { font-size: var(--fs-klein); color: var(--tekst-zacht); }
+.allocatie__aantal { display: flex; align-items: center; gap: var(--s-1); white-space: nowrap; color: var(--zwart); }
+.allocatie__aantal input { width: 5rem; height: 40px; padding: 0 8px; text-align: right; }
+.allocatie__aantal span { font-size: var(--fs-klein); color: var(--tekst-zacht); }
+.allocatie__totaal { margin: var(--s-2) 0 0; text-align: right; color: var(--zwart); font-weight: 500; }
+.allocatie__termijn, .allocatie__stand { margin: var(--s-3) 0 0; color: var(--zwart); }
+.allocatie__knoppen { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0 0; }
+@media (max-width: 36rem) {
+  .allocatie { padding: var(--s-3) var(--s-2); }
+}
+
 .portaal__voorstel { margin: 0 0 var(--s-3); padding: var(--s-3); background: var(--champagne-licht); }
 .portaal__voorstel h3 { margin: 0 0 var(--s-1); font-size: var(--fs-h3); font-weight: 300; }
 .portaal__voorstel p { margin: 0 0 var(--s-2); }
@@ -1565,6 +1588,35 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__dropwijnweg { padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-klein); color: var(--tekst); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .beheer__dropwijnweg:hover { color: var(--rood); }
 .beheer__dropwijnweg[hidden] { display: none; }
+
+/* Webwinkel: koppen per leverwijze en stad, bestellingen van dezelfde klant samen */
+.beheer__hgroep { margin: var(--s-4) 0 var(--s-1); }
+.beheer__hgroep:first-child { margin-top: 0; }
+.beheer__hklant { margin: 0 0 var(--s-1); padding: 0 0 0 var(--s-2); border-left: 2px solid var(--champagne-rand); }
+.beheer__hklantnaam { margin: 0; padding: var(--s-1) 0 4px; font-size: var(--fs-klein); color: var(--tekst-zacht); }
+
+/* Allocaties: de tabel om wijnen over restaurants te verdelen */
+.beheer__allocatieform { max-width: 64rem; }
+.beheer__allocatieform .beheer__producent { margin-top: var(--s-4); }
+.beheer__allocatieform > .veld, .beheer__allocatieform > .beheer__velden, .beheer__allocatieform > p.beheer__klein { max-width: var(--kolom); }
+.beheer__allocatienieuwklant { align-items: end; padding: var(--s-2); background: var(--wit); border: 1px solid var(--lijn); }
+.beheer__allocatienieuwklant[hidden] { display: none; }
+.beheer__allocatienieuwklant .beheer__knoppen { margin: 0; }
+.beheer__verdeel { margin: var(--s-3) 0; background: var(--wit); }
+.beheer__verdeel th small { display: block; font-size: var(--fs-klein); color: var(--tekst-zacht); }
+.beheer__verdeel tbody th strong { font-weight: 500; }
+.beheer__verdeelwijn { min-width: 9rem; }
+.beheer__verdeelwijn span { display: block; color: var(--zwart); }
+.beheer__verdeelwijn .beheer__tekstknop { margin-top: 4px; }
+.beheer__verdeel input.beheer__verdeelaantal { width: 5rem; height: 40px; padding: 0 8px; text-align: right; }
+.beheer__verdeel tfoot th, .beheer__verdeel tfoot td { font-weight: 500; color: var(--zwart); }
+.beheer__verdeelacties { white-space: nowrap; }
+.beheer__verdeelacties .beheer__tekstknop + .beheer__tekstknop { margin-left: var(--s-2); }
+.beheer__tekstknop { padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-klein); color: var(--tekst); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.beheer__tekstknop:hover { color: var(--rood); }
+.beheer__allocatieweg { margin-top: var(--s-4); }
+.beheer__allocaties { margin-top: var(--s-3); }
+.beheer__allocatieweg[hidden] { display: none; }
 .beheer__dropwijnerbij { margin-bottom: var(--s-4); }
 
 /* ---------- Backoffice als eigen werkplek: zwarte zijbalk links, zonder de kop en footer van de site ---------- */

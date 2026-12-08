@@ -436,6 +436,8 @@
       klant.bedrijfsnaam + ", " + klant.straat + ", " + klant.postcode + " " + klant.plaats;
     laadBestellingen();
   });
+  // Na het accepteren van een allocatie (horeca-allocaties.js) staat er een nieuwe bestelling
+  document.addEventListener("horeca:herlaad", function () { laadBestellingen(); });
   document.addEventListener("horeca:assortiment", function (e) {
     producten = e.detail.producten;
     inst = e.detail.instellingen;
