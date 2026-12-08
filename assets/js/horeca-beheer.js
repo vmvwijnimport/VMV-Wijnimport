@@ -2363,6 +2363,7 @@
   var alRijen = [];         // de restaurants of particulieren: {id, klant_id, bedrijfsnaam, contactpersoon, email, status, gemaild_op, aantallen: {product: n}}
   var alSoort = "horeca";   // horeca, of particulier (supabase/033): eigen link en meteen betalen
   var alPrijzen = {};       // particulier: prijs per fles incl. btw, per wijn
+  var alPakket = {};        // "Per persoon": het pakket dat nieuwe mensen krijgen (niet opgeslagen)
   var alParticulier = function () { return alSoort === "particulier"; };
   var alStatus = function (tekst, soort) { melding(allocatieForm.querySelector(".formulier__status"), tekst, soort); };
   var alOpen = function (a) { return !a.gesloten && new Date(a.reageer_voor) > new Date(); };
@@ -2436,6 +2437,8 @@
     // Horeca of particulier kies je bij een nieuwe allocatie; daarna staat het vast
     alSoort = a ? a.soort || "horeca" : "horeca";
     alPrijzen = {};
+    alPakket = {};
+    veld("allocatiekies").hidden = true;
     allocatieForm.querySelectorAll("input[name=soort]").forEach(function (i) { i.checked = i.value === alSoort; i.disabled = !!a; });
     veld("allocatiesoort").hidden = !!a;
     // De foto bovenin de mail: de wijngaard, of een foto of fles van een producent
@@ -2507,12 +2510,13 @@
   });
   var alTeksten = function () {
     var p = alParticulier();
-    veld("allocatieklantlabel").textContent = p ? "Persoon toevoegen" : "Restaurant toevoegen";
+    veld("allocatiemensenknop").textContent = p ? "Mensen toevoegen" : "Restaurants toevoegen";
+    veld("allocatieanderknop").textContent = p ? "Iemand die er niet in staat" : "Restaurant zonder account";
     veld("allocatienknaam").textContent = p ? "Naam" : "Naam van de zaak";
     veld("allocatienkcontact").hidden = p;
     veld("allocatieuitleg").textContent = p
-      ? "Voeg de wijnen en de mensen toe en vul per persoon in hoeveel flessen hij krijgt. Bij elke wijn staat de prijs per fles incl. btw (de particuliere prijs uit de prijslijst; je kunt hem aanpassen). Wie al gereageerd heeft, kun je niet meer wijzigen."
-      : "Voeg de wijnen en de restaurants toe en vul per restaurant in hoeveel flessen het krijgt. Wie al gereageerd heeft, kun je niet meer wijzigen.";
+      ? "Kies een producent (al zijn wijnen komen erbij) of losse wijnen, vul bij \"Per persoon\" het pakket in en voeg mensen toe: ze krijgen dat pakket vanzelf. Per persoon kun je het daarna aanpassen. Bij elke wijn staat de prijs per fles incl. btw (de particuliere prijs uit de prijslijst; je kunt hem aanpassen). Wie al gereageerd heeft, kun je niet meer wijzigen."
+      : "Kies een producent (al zijn wijnen komen erbij) of losse wijnen, vul bij \"Per persoon\" het pakket in en voeg restaurants toe: ze krijgen dat pakket vanzelf. Per restaurant kun je het daarna aanpassen. Wie al gereageerd heeft, kun je niet meer wijzigen.";
   };
   allocatieForm.querySelectorAll("input[name=soort]").forEach(function (i) {
     i.addEventListener("change", function () {
@@ -2533,9 +2537,22 @@
 
   // De keuzelijsten voor een wijn en een restaurant
   var vulAllocatieKeuzes = function () {
+    // Een producent: al zijn wijnen (die nog niet in de tabel staan) in één keer
+    var prod = veld("allocatieproducent");
+    prod.textContent = "";
+    var leeg = el("option", null, "Kies een producent…"); leeg.value = ""; prod.appendChild(leeg);
+    var perProducent = {};
+    data.producten.filter(function (p) { return p.soort === "wijn" && p.actief && alWijnen.indexOf(p.id) < 0; }).forEach(function (p) {
+      perProducent[p.producent] = (perProducent[p.producent] || 0) + 1;
+    });
+    Object.keys(perProducent).sort(function (x, y) { return x.localeCompare(y, "nl"); }).forEach(function (n) {
+      var o = el("option", null, n + " (" + perProducent[n] + (perProducent[n] === 1 ? " wijn)" : " wijnen)"));
+      o.value = n;
+      prod.appendChild(o);
+    });
     var wijn = veld("allocatiewijn");
     wijn.textContent = "";
-    var leeg = el("option", null, "Kies een wijn…"); leeg.value = ""; wijn.appendChild(leeg);
+    leeg = el("option", null, "Kies een wijn…"); leeg.value = ""; wijn.appendChild(leeg);
     var groepen = {};
     data.producten.filter(function (p) { return p.soort === "wijn" && alWijnen.indexOf(p.id) < 0; }).forEach(function (p) {
       if (!groepen[p.producent]) { groepen[p.producent] = el("optgroup"); groepen[p.producent].label = p.producent; wijn.appendChild(groepen[p.producent]); }
@@ -2543,59 +2560,106 @@
       o.value = p.id;
       groepen[p.producent].appendChild(o);
     });
-    var klant = veld("allocatieklant");
-    klant.textContent = "";
-    leeg = el("option", null, alParticulier() ? "Kies iemand…" : "Kies een restaurant…"); leeg.value = ""; klant.appendChild(leeg);
-    if (alParticulier()) {
-      // Eerdere kopers uit de webwinkel (op e-mailadres, de nieuwste naam), op naam gesorteerd
-      var bekend = alRijen.map(function (r) { return String(r.email).toLowerCase(); });
-      var kopers = {}, account = {};
-      data.particulieren.filter(function (p) { return p.status === "goedgekeurd"; }).forEach(function (p) {
-        var m = String(p.email).toLowerCase();
-        if (bekend.indexOf(m) < 0) { kopers[m] = p.naam; account[m] = true; }
-      });
-      data.hedonist.forEach(function (h) {
-        var m = String(h.email || "").trim().toLowerCase();
-        if (m && !(m in kopers) && bekend.indexOf(m) < 0) kopers[m] = String(h.naam || "").trim() || m;
-      });
-      Object.keys(kopers).sort(function (x, y) { return kopers[x].localeCompare(kopers[y], "nl"); }).forEach(function (m) {
-        var o = el("option", null, kopers[m] + " (" + m + (account[m] ? ", heeft een account" : "") + ")");
-        o.value = "p:" + m;
-        o.dataset.naam = kopers[m];
-        klant.appendChild(o);
-      });
-      var ander = el("option", null, "Iemand anders…"); ander.value = "nieuw"; klant.appendChild(ander);
-      return;
-    }
-    var al = alRijen.map(function (r) { return r.klant_id; });
-    data.klanten.filter(function (k) { return k.status !== "afgewezen" && al.indexOf(k.id) < 0; })
-      .sort(function (x, y) { return x.bedrijfsnaam.localeCompare(y.bedrijfsnaam, "nl"); })
-      .forEach(function (k) {
-        var o = el("option", null, k.bedrijfsnaam + (k.plaats ? ", " + k.plaats : "") + (k.status === "in_afwachting" ? " (aanvraag)" : ""));
-        o.value = k.id;
-        klant.appendChild(o);
-      });
-    var nieuw = el("option", null, "Restaurant zonder account…"); nieuw.value = "nieuw"; klant.appendChild(nieuw);
+    if (!veld("allocatiekies").hidden) tekenKandidaten();
   };
+  // Wie je kunt toevoegen: horecaklanten, of (particulieren) mensen met een account en eerdere kopers
+  var alKandidaten = function () {
+    var bekend = alRijen.map(function (r) { return String(r.email).toLowerCase(); });
+    if (!alParticulier()) {
+      var al = alRijen.map(function (r) { return r.klant_id; });
+      return data.klanten.filter(function (k) { return k.status !== "afgewezen" && al.indexOf(k.id) < 0 && bekend.indexOf(String(k.email).toLowerCase()) < 0; })
+        .sort(function (x, y) { return x.bedrijfsnaam.localeCompare(y.bedrijfsnaam, "nl"); })
+        .map(function (k) {
+          return { naam: k.bedrijfsnaam, uitleg: [k.plaats, k.status === "in_afwachting" ? "aanvraag" : ""].filter(Boolean).join(", "),
+                   rij: { klant_id: k.id, bedrijfsnaam: k.bedrijfsnaam, contactpersoon: k.contactpersoon, email: k.email } };
+        });
+    }
+    var mensen = {};
+    data.particulieren.filter(function (p) { return p.status === "goedgekeurd"; }).forEach(function (p) {
+      var m = String(p.email).toLowerCase();
+      if (bekend.indexOf(m) < 0) mensen[m] = { naam: p.naam, uitleg: m + ", heeft een account" + (p.plaats ? ", " + p.plaats : "") };
+    });
+    data.hedonist.forEach(function (h) {
+      var m = String(h.email || "").trim().toLowerCase();
+      if (m && !(m in mensen) && bekend.indexOf(m) < 0) mensen[m] = { naam: String(h.naam || "").trim() || m, uitleg: m };
+    });
+    return Object.keys(mensen).sort(function (x, y) { return mensen[x].naam.localeCompare(mensen[y].naam, "nl"); }).map(function (m) {
+      return { naam: mensen[m].naam, uitleg: mensen[m].uitleg, rij: { klant_id: null, bedrijfsnaam: mensen[m].naam, contactpersoon: "", email: m } };
+    });
+  };
+  var kandidaten = [];
+  var tekenKandidaten = function () {
+    var doel = veld("allocatiekieslijst");
+    var aan = {};
+    doel.querySelectorAll("input:checked").forEach(function (i) { aan[i.value] = true; });
+    doel.textContent = "";
+    kandidaten = alKandidaten();
+    var zoek = veld("allocatiezoek").value.trim().toLowerCase();
+    var getoond = 0;
+    kandidaten.forEach(function (k, i) {
+      if (zoek && (k.naam + " " + k.uitleg).toLowerCase().indexOf(zoek) < 0) return;
+      var label = el("label", "akkoord");
+      var vak = el("input");
+      vak.type = "checkbox"; vak.value = String(i);
+      vak.checked = !!aan[String(i)];
+      label.appendChild(vak);
+      label.appendChild(document.createTextNode(" " + k.naam + " "));
+      if (k.uitleg) label.appendChild(el("small", null, k.uitleg));
+      doel.appendChild(label);
+      getoond++;
+    });
+    if (!getoond) doel.appendChild(el("p", "beheer__klein", kandidaten.length ? "Niemand gevonden met deze zoekterm." : "Iedereen staat er al in. Voeg iemand toe die er niet in staat."));
+  };
+  // Nieuwe mensen krijgen het pakket ("Per persoon" bovenaan de tabel)
+  var nieuweRij = function (rij) {
+    var a = {};
+    alWijnen.forEach(function (id) { if (alPakket[id] > 0) a[id] = alPakket[id]; });
+    return Object.assign({ status: "open", aantallen: a, genomen: {} }, rij);
+  };
+  veld("allocatieproducent").addEventListener("change", function (e) {
+    var n = e.target.value;
+    if (!n) return;
+    data.producten.filter(function (p) { return p.soort === "wijn" && p.actief && p.producent === n && alWijnen.indexOf(p.id) < 0; })
+      .forEach(function (p) { alWijnen.push(p.id); });
+    vulAllocatieKeuzes();
+    tekenVerdeling();
+  });
   veld("allocatiewijn").addEventListener("change", function (e) {
     if (!e.target.value) return;
     alWijnen.push(Number(e.target.value));
     vulAllocatieKeuzes();
     tekenVerdeling();
   });
-  veld("allocatieklant").addEventListener("change", function (e) {
-    var v = e.target.value;
-    veld("allocatienieuwklant").hidden = v !== "nieuw";
-    if (v === "nieuw") { document.getElementById("al-nk-naam").focus(); return; }
-    if (!v) return;
-    if (v.indexOf("p:") === 0) {
-      alRijen.push({ klant_id: null, bedrijfsnaam: e.target.selectedOptions[0].dataset.naam, contactpersoon: "", email: v.slice(2), status: "open", aantallen: {}, genomen: {} });
-      vulAllocatieKeuzes();
-      tekenVerdeling();
-      return;
-    }
-    var k = klantVan(v);
-    alRijen.push({ klant_id: k.id, bedrijfsnaam: k.bedrijfsnaam, contactpersoon: k.contactpersoon, email: k.email, status: "open", aantallen: {}, genomen: {} });
+  allocatieForm.querySelector("[data-actie=allocatie-mensen]").addEventListener("click", function () {
+    var vak = veld("allocatiekies");
+    vak.hidden = !vak.hidden;
+    if (!vak.hidden) { veld("allocatiezoek").value = ""; tekenKandidaten(); veld("allocatiezoek").focus(); }
+  });
+  veld("allocatiezoek").addEventListener("input", tekenKandidaten);
+  veld("allocatiezoek").addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });
+  allocatieForm.querySelector("[data-actie=allocatie-kies-alles]").addEventListener("click", function () {
+    var vakjes = veld("allocatiekieslijst").querySelectorAll("input");
+    var alles = [].every.call(vakjes, function (i) { return i.checked; });
+    vakjes.forEach(function (i) { i.checked = !alles; });
+  });
+  allocatieForm.querySelector("[data-actie=allocatie-kies-toevoegen]").addEventListener("click", function () {
+    var gekozen = [].map.call(veld("allocatiekieslijst").querySelectorAll("input:checked"), function (i) { return kandidaten[Number(i.value)]; });
+    if (!gekozen.length) { alStatus("Vink eerst aan wie je wilt toevoegen.", "fout"); return; }
+    gekozen.forEach(function (k) { alRijen.push(nieuweRij(k.rij)); });
+    alStatus(gekozen.length + (gekozen.length === 1 ? " toegevoegd." : " toegevoegd.") + (Object.keys(alPakket).length ? " Ze hebben het pakket gekregen." : ""), "goed");
+    veld("allocatiekies").hidden = true;
+    vulAllocatieKeuzes();
+    tekenVerdeling();
+  });
+  allocatieForm.querySelector("[data-actie=allocatie-kies-sluit]").addEventListener("click", function () { veld("allocatiekies").hidden = true; });
+  allocatieForm.querySelector("[data-actie=allocatie-kies-ander]").addEventListener("click", function () {
+    veld("allocatienieuwklant").hidden = false;
+    document.getElementById("al-nk-naam").focus();
+  });
+  allocatieForm.querySelector("[data-actie=allocatie-leeg]").addEventListener("click", function () {
+    var voor = alWijnen.length;
+    alWijnen = alWijnen.filter(function (id) { return alRijen.some(function (r) { return r.aantallen[id] > 0; }) || alPakket[id] > 0; });
+    alStatus(voor - alWijnen.length ? (voor - alWijnen.length) + (voor - alWijnen.length === 1 ? " wijn weggehaald." : " wijnen weggehaald.") : "Alle wijnen hebben flessen.", "goed");
     vulAllocatieKeuzes();
     tekenVerdeling();
   });
@@ -2607,8 +2671,8 @@
     if (alRijen.some(function (r) { return String(r.email).toLowerCase() === adres; })) { alStatus("Dit e-mailadres staat er al in.", "fout"); return; }
     // Heeft dit adres toch een account? Dan die klant
     var k = alParticulier() ? null : data.klanten.filter(function (x) { return String(x.email).toLowerCase() === adres; })[0];
-    alRijen.push(k ? { klant_id: k.id, bedrijfsnaam: k.bedrijfsnaam, contactpersoon: k.contactpersoon, email: k.email, status: "open", aantallen: {}, genomen: {} }
-                   : { klant_id: null, bedrijfsnaam: naam.value.trim(), contactpersoon: contact.value.trim(), email: adres, status: "open", aantallen: {}, genomen: {} });
+    alRijen.push(nieuweRij(k ? { klant_id: k.id, bedrijfsnaam: k.bedrijfsnaam, contactpersoon: k.contactpersoon, email: k.email }
+                             : { klant_id: null, bedrijfsnaam: naam.value.trim(), contactpersoon: contact.value.trim(), email: adres }));
     alStatus(k ? "Dit e-mailadres hoort bij " + k.bedrijfsnaam + ", die al een account heeft. We gebruiken dat account." : "");
     naam.value = ""; contact.value = ""; mail.value = "";
     veld("allocatienieuwklant").hidden = true;
@@ -2621,7 +2685,7 @@
     var t = veld("allocatietabel");
     t.textContent = "";
     if (!alWijnen.length && !alRijen.length) {
-      t.appendChild(el("caption", "beheer__klein", "Kies hierboven een wijn en een restaurant om te beginnen."));
+      t.appendChild(el("caption", "beheer__klein", "Kies hierboven een producent of een wijn, en voeg mensen toe."));
       return;
     }
     var kop = t.appendChild(el("thead")).appendChild(el("tr"));
@@ -2651,6 +2715,7 @@
         weg.addEventListener("click", function () {
           alWijnen.splice(alWijnen.indexOf(id), 1);
           alRijen.forEach(function (r) { delete r.aantallen[id]; });
+          delete alPakket[id];
           vulAllocatieKeuzes();
           tekenVerdeling();
         });
@@ -2661,6 +2726,43 @@
     kop.appendChild(el("th", null, "Status"));
     kop.appendChild(el("th"));
     var body = t.appendChild(el("tbody"));
+    // Per persoon: vul één keer het pakket in; nieuwe mensen krijgen het vanzelf, en met de knop iedereen
+    if (alWijnen.length) {
+      var pr = body.appendChild(el("tr", "beheer__verdeelpakket"));
+      var pth = el("th");
+      pth.appendChild(el("strong", null, "Per persoon"));
+      pth.appendChild(el("small", null, "Het pakket voor iedereen die je toevoegt"));
+      pr.appendChild(pth);
+      alWijnen.forEach(function (id) {
+        var td = el("td", "beheer__getal");
+        var invoer = el("input", "beheer__verdeelaantal");
+        invoer.type = "number"; invoer.min = "0"; invoer.max = "1200"; invoer.inputMode = "numeric";
+        invoer.value = alPakket[id] || "";
+        invoer.setAttribute("aria-label", "Flessen " + wijnTekst(productVan(id)) + " per persoon");
+        invoer.addEventListener("input", function () {
+          var n = parseInt(invoer.value, 10);
+          if (n > 0) alPakket[id] = n; else delete alPakket[id];
+          delete iedereen.dataset.zeker;
+          iedereen.textContent = "Bij iedereen invullen";
+        });
+        td.appendChild(invoer);
+        pr.appendChild(td);
+      });
+      pr.appendChild(el("td"));
+      var pa = el("td", "beheer__verdeelacties");
+      var iedereen = el("button", "beheer__tekstknop", "Bij iedereen invullen");
+      iedereen.type = "button";
+      iedereen.addEventListener("click", function () {
+        var open = alRijen.filter(function (x) { return !alVast(x); });
+        if (!open.length) { alStatus("Voeg eerst mensen toe; zij krijgen dan dit pakket.", "fout"); return; }
+        if (!iedereen.dataset.zeker) { iedereen.dataset.zeker = "1"; iedereen.textContent = "Klik nogmaals: " + open.length + " overschrijven"; return; }
+        open.forEach(function (x) { x.aantallen = {}; alWijnen.forEach(function (id) { if (alPakket[id] > 0) x.aantallen[id] = alPakket[id]; }); });
+        alStatus("Het pakket staat bij " + open.length + (open.length === 1 ? " ontvanger." : " ontvangers.") + " Je kunt per persoon nog aanpassen.", "goed");
+        tekenVerdeling();
+      });
+      pa.appendChild(iedereen);
+      pr.appendChild(pa);
+    }
     alRijen.forEach(function (r, i) {
       var tr = body.appendChild(el("tr"));
       var th = el("th");

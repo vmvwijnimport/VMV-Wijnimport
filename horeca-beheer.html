@@ -466,12 +466,28 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <p class="beheer__klein" data-veld="allocatieuitleg">Voeg de wijnen en de restaurants toe en vul per restaurant in hoeveel flessen het krijgt. Wie al gereageerd heeft, kun je niet meer wijzigen.</p>
         <div class="beheer__velden beheer__allocatiekeuze">
           <div class="veld">
-            <label for="al-wijn">Wijn toevoegen</label>
-            <select id="al-wijn" data-veld="allocatiewijn"></select>
+            <label for="al-producent">Producent toevoegen <span class="veld__optioneel">(al zijn wijnen)</span></label>
+            <select id="al-producent" data-veld="allocatieproducent"></select>
           </div>
           <div class="veld">
-            <label for="al-klant" data-veld="allocatieklantlabel">Restaurant toevoegen</label>
-            <select id="al-klant" data-veld="allocatieklant"></select>
+            <label for="al-wijn">Of één wijn toevoegen</label>
+            <select id="al-wijn" data-veld="allocatiewijn"></select>
+          </div>
+        </div>
+        <div class="beheer__knoppen beheer__allocatieknoppen">
+          <button class="knop knop--secundair" type="button" data-actie="allocatie-mensen" data-veld="allocatiemensenknop">Restaurants toevoegen</button>
+          <button class="beheer__tekstknop" type="button" data-actie="allocatie-leeg">Wijnen zonder flessen weghalen</button>
+        </div>
+        {%- comment -%} Meerdere mensen tegelijk aanvinken, met zoeken {%- endcomment %}
+        <div class="beheer__allocatiekies" data-veld="allocatiekies" hidden>
+          <label class="visueel-verborgen" for="al-zoek">Zoeken</label>
+          <input id="al-zoek" type="search" autocomplete="off" placeholder="Zoek op naam, plaats of e-mailadres" data-veld="allocatiezoek">
+          <div class="beheer__allocatiekieslijst" data-veld="allocatiekieslijst"></div>
+          <div class="beheer__knoppen">
+            <button class="knop knop--primair" type="button" data-actie="allocatie-kies-toevoegen">Toevoegen</button>
+            <button class="knop knop--secundair" type="button" data-actie="allocatie-kies-alles">Alles aanvinken</button>
+            <button class="beheer__tekstknop" type="button" data-actie="allocatie-kies-ander" data-veld="allocatieanderknop">Iemand die er niet in staat</button>
+            <button class="beheer__tekstknop" type="button" data-actie="allocatie-kies-sluit">Sluiten</button>
           </div>
         </div>
         <div class="beheer__velden beheer__allocatienieuwklant" data-veld="allocatienieuwklant" hidden>

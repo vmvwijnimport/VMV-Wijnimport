@@ -1633,6 +1633,14 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__verdeel input.beheer__verdeelaantal { width: 5rem; height: 40px; padding: 0 8px; text-align: right; }
 .beheer__verdeel tfoot th, .beheer__verdeel tfoot td { font-weight: 500; color: var(--zwart); }
 .beheer__verdeelacties { white-space: nowrap; }
+.beheer__allocatieknoppen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.beheer__allocatiekies { margin: 0 0 var(--s-3); padding: var(--s-3); background: var(--wit); border: 1px solid var(--lijn); }
+.beheer__allocatiekies[hidden] { display: none; }
+.beheer__allocatiekies input[type=search] { width: 100%; height: 48px; margin-bottom: var(--s-2); padding: 0 14px; border: 1px solid var(--lijn); font: inherit; }
+.beheer__allocatiekieslijst { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 4px var(--s-3); max-height: 22rem; overflow-y: auto; margin-bottom: var(--s-2); }
+.beheer__allocatiekieslijst .akkoord { margin: 0; padding: 4px 0; }
+.beheer__allocatiekieslijst small { display: block; margin-left: 26px; font-size: var(--fs-klein); color: var(--tekst-zacht); }
+.beheer__verdeel .beheer__verdeelpakket th, .beheer__verdeel .beheer__verdeelpakket td { background: var(--champagne-licht); }
 .beheer__verdeelprijs { display: grid; gap: 2px; margin-top: 6px; font-size: var(--fs-klein); color: var(--tekst-zacht); }
 .beheer__verdeel .beheer__verdeelprijs input { width: 6rem; height: 36px; padding: 0 8px; }
 .beheer__allocatiesoort { margin: 0 0 var(--s-3); padding: 0; border: 0; }
