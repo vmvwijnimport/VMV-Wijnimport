@@ -75,7 +75,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var foto = eigen || /^\/assets\/img\/[\w/.-]+$/.test(a.foto || "") ? a.foto : pagina.dataset.foto;
     veld("foto").src = foto;
     if (!a.foto) veld("foto").style.objectPosition = pagina.dataset.positie || "";
-    veld("groet").textContent = (EN ? "Dear " : "Beste ") + (a.naam || "") + ",";
+    veld("groet").textContent = (EN ? "Dear " : "Beste ") + String(a.naam || "").trim().split(/\s+/)[0] + ",";
     veld("kop").textContent = a.kop || t("Je allocatie", "Your allocation");
     document.title = (a.kop || t("Allocatie", "Allocation")) + " | VMV Wijnimport";
     var tekst = veld("tekst");

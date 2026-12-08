@@ -185,6 +185,7 @@
       g[n] = aanvraag.elements[n].value.trim();
     });
     g.kvk = g.kvk.replace(/\s/g, "");
+    g.voornaam = g.contactpersoon.split(/\s+/)[0];   // voor de aanhef van de bevestigingsmail
     g.btw = g.btw.replace(/\s/g, "").toUpperCase();
     var email = aanvraag.email.value.trim();
     status(aanvraag);

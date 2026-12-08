@@ -195,6 +195,8 @@ const LETTER = "'Jost', 'Helvetica Neue', Helvetica, Arial, sans-serif";
 const KOPBAND = "https://iemduldvpylppckpttja.supabase.co/functions/v1/bestelmail?beeld=kop";
 
 const html = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Alleen de voornaam in de aanhef (wens van de eigenaar): het eerste woord van de naam
+const voornaam = (n) => { const t = String(n ?? "").trim(); return t.startsWith("[") ? t : t.split(/\s+/)[0]; };
 export const euro = (n) => "€" + Number(n).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const alinea = (tekst) => `<p style="margin:0 0 16px;font-family:${LETTER};font-size:16px;line-height:1.55;color:${KLEUR.tekst};">${tekst}</p>`;
 const vlak = (inhoud) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr>
@@ -257,7 +259,7 @@ const bezorgregel = (m) => isOphalen(m) ? "Ophalen bij Oocker, Frederiksplein 29
 export const mailKlant = (betaling, levering, site) => {
   const m = betaling.metadata || {};
   const inhoud =
-    alinea(`Beste ${html(m.naam)},`) +
+    alinea(`Beste ${html(voornaam(m.naam))},`) +
     alinea(`Bedankt voor je bestelling van Hedonist glazen. Je betaling is binnen. Hieronder staat je bestelling.`) +
     regelTabel(m, betaling.amount.value) +
     gegevens([
@@ -561,7 +563,7 @@ export const dropMailKlant = (b, site) => {
   const bezorging = isOphalen(b) ? (en ? "Pick-up at Oocker, Frederiksplein 29h, Amsterdam" : bezorgregel(b))
     : en ? `${b.bezorging === "Bezorgen in Amsterdam" ? "Delivery in Amsterdam" : "Shipping"}<br>${html(b.adres)}` : bezorgregel(b);
   const inhoud = en
-    ? alinea(`Dear ${html(b.naam)},`) +
+    ? alinea(`Dear ${html(voornaam(b.naam))},`) +
       alinea("Thank you for your order. Your payment has come in. Below is what you ordered.") +
       dropTabel(b, true) +
       gegevens([
@@ -574,7 +576,7 @@ export const dropMailKlant = (b, site) => {
       alinea("We may ask for ID on delivery or pick-up: we only deliver wine to people aged 18 or over.") +
       alinea(`You have a 14-day cooling-off period. Read more in our <a href="${site}/algemene-voorwaarden/" style="color:${KLEUR.rood};">terms and conditions</a> (in Dutch).`) +
       alinea(`Any questions? Email us at <a href="mailto:info@vmvwijnimport.com" style="color:${KLEUR.rood};">info@vmvwijnimport.com</a> or send a WhatsApp to +31 6 15 74 23 32.`)
-    : alinea(`Beste ${html(b.naam)},`) +
+    : alinea(`Beste ${html(voornaam(b.naam))},`) +
       alinea("Bedankt voor je bestelling. Je betaling is binnen. Hieronder staat wat je hebt besteld.") +
       dropTabel(b) +
       gegevens([

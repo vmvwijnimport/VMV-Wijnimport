@@ -228,6 +228,7 @@
     if (!aanvraag.privacy.checked) { status(aanvraag, t("Lees de privacyverklaring en vink het vakje aan.", "Please read the privacy statement and tick the box."), "fout"); return; }
     var g = { aanvraag: "particulier" };
     ["naam", "telefoon", "straat", "postcode", "plaats"].forEach(function (n) { g[n] = aanvraag.elements[n].value.trim(); });
+    g.voornaam = g.naam.split(/\s+/)[0];   // voor de aanhef van de bevestigingsmail
     status(aanvraag);
     bezig(aanvraag, t("Versturen…", "Sending…"));
     db.auth.signUp({ email: aanvraag.email.value.trim(), password: aanvraag.wachtwoord.value, options: { data: g, emailRedirectTo: adres } })

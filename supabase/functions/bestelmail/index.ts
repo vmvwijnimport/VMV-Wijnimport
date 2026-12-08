@@ -47,6 +47,8 @@ export const euro = (n) =>
   "€" + Number(n).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const centen = (n) => Math.round(Number(n) * 100);
 const html = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Alleen de voornaam in de aanhef (wens van de eigenaar): het eerste woord van de naam
+const voornaam = (n) => { const t = String(n ?? "").trim(); return t.startsWith("[") ? t : t.split(/\s+/)[0]; };
 const datum = (d) => new Date(d).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Amsterdam" });
 const adres = (k) => `${k.straat}, ${k.postcode} ${k.plaats}`;
 const kopband = () => `${Deno.env.get("SUPABASE_URL")}/functions/v1/bestelmail?beeld=kop`;
@@ -162,7 +164,7 @@ const contactRegel = `Vragen? Mail ons op <a href="mailto:info@vmvwijnimport.com
 export const mailAanvraag = (b, k, termijn, doorsturen, ctx) => {
   const berekend = reken(b.bestelregels, false);
   const inhoud =
-    alinea(`Beste ${html(k.contactpersoon)},`) +
+    alinea(`Beste ${html(voornaam(k.contactpersoon))},`) +
     alinea("Bedankt voor je bestelling bij VMV Wijnimport. Hieronder staat een overzicht van wat je hebt aangevraagd.") +
     vlak(`<strong style="font-weight:500;">Dit is nog geen bevestiging.</strong><br>We controleren eerst de voorraad. Zodra je bestelling definitief is, sturen we je een bevestiging.${b.bevat_aanvraag ? " Voor wijnen op allocatie bevestigen we dan ook het aantal dat we kunnen leveren." : ""}`) +
     regelTabel(berekend, (r) => [korting(r), r.allocatie ? "op allocatie: we bevestigen het aantal dat we kunnen leveren" : ""].filter(Boolean).join(", ")) +
@@ -212,7 +214,7 @@ export const mailBevestiging = (b, k, termijn, doorsturen, ctx) => {
   const regel = (id) => b.bestelregels.find((r) => r.id === id);
   const vervanging = (r) => b.bestelregels.find((x) => x.vervangt === r.id);
   const inhoud =
-    alinea(`Beste ${html(k.contactpersoon)},`) +
+    alinea(`Beste ${html(voornaam(k.contactpersoon))},`) +
     alinea(`We hebben je bestelling ${html(b.bestelnummer)} bevestigd. Hieronder staat wat we leveren.${aangepast ? " Er is iets gewijzigd ten opzichte van je bestelling; dat staat erbij." : ""}`) +
     (b.bericht_klant ? vlak(html(b.bericht_klant).replace(/\n/g, "<br>")) : "") +
     regelTabel(berekend, (r) => {
@@ -248,7 +250,7 @@ const wijzigingLijst = (b) => {
 // Naar de klant, wanneer VMV een wijziging voorstelt
 export const mailVoorstel = (b, k, doorsturen, ctx) => {
   const inhoud =
-    alinea(`Beste ${html(k.contactpersoon)},`) +
+    alinea(`Beste ${html(voornaam(k.contactpersoon))},`) +
     alinea(`Niet alles uit je bestelling ${html(b.bestelnummer)} is leverbaar zoals besteld. Hieronder staat ons voorstel.`) +
     (b.bericht_klant ? vlak(html(b.bericht_klant).replace(/\n/g, "<br>")) : "") +
     wijzigingLijst(b) +
@@ -284,7 +286,7 @@ export const mailReactie = (b, k, ctx) => {
 // Naar de klant, wanneer VMV de bestelling afkeurt
 export const mailAfgekeurd = (b, k, doorsturen, ctx) => {
   const inhoud =
-    alinea(`Beste ${html(k.contactpersoon)},`) +
+    alinea(`Beste ${html(voornaam(k.contactpersoon))},`) +
     alinea(`Helaas kunnen we je bestelling ${html(b.bestelnummer)} van ${datum(b.besteld_op)} niet leveren. Je hoeft niets te betalen.`) +
     (b.bericht_klant ? vlak(html(b.bericht_klant).replace(/\n/g, "<br>")) : "") +
     alinea(`Wil je iets anders bestellen, of overleggen wat wel kan? Mail ons op <a href="mailto:info@vmvwijnimport.com" style="color:${KLEUR.rood};">info@vmvwijnimport.com</a> of stuur een WhatsApp naar 06 15 74 23 32.`);
@@ -320,7 +322,7 @@ export const mailNieuweKlant = (k, ctx) => {
 // Naar de klant, zodra VMV het account heeft goedgekeurd
 export const mailWelkom = (k, doorsturen, ctx) => {
   const inhoud =
-    alinea(`Beste ${html(k.contactpersoon)},`) +
+    alinea(`Beste ${html(voornaam(k.contactpersoon))},`) +
     alinea(`Je account voor het horecaportaal van VMV Wijnimport is goedgekeurd. Log in met je e-mailadres en wachtwoord. Je ziet dan onze horecaprijzen en kunt direct bestellen voor ${html(k.bedrijfsnaam)}.`) +
     `<div style="margin:8px 0 24px;">${knop("Naar het horecaportaal", `${SITE}/horeca/`, true)}</div>` +
     alinea("Je bestelt op factuur. Elke bestelling bevestigen we eerst; je krijgt daarvan een mail.") +
@@ -372,7 +374,7 @@ export const mailNieuws = (k, nb, ctx) => {
   const alineas = String(nb.tekst || "").split(/\n\s*\n/).map((a) => a.trim()).filter(Boolean)
     .map((a) => alinea(html(a).replace(/\n/g, "<br>"))).join("");
   const inhoud =
-    alinea(k.contactpersoon ? `Beste ${html(k.contactpersoon)},` : "Hallo,") +
+    alinea(k.contactpersoon ? `Beste ${html(voornaam(k.contactpersoon))},` : "Hallo,") +
     alineas +
     (nb.knoptekst && nb.knoplink ? `<div style="margin:8px 0 24px;">${knop(html(nb.knoptekst), nb.knoplink, true)}</div>` : "") +
     alinea(contactRegel) +
@@ -415,7 +417,7 @@ export const mailAllocatieParticulier = (o, a, regels, ctx) => {
     ${rijen}<tr><td></td><td style="${som}padding:8px 12px 8px 0;">Totaal incl. btw</td><td align="right" style="${som}padding:8px 0;white-space:nowrap;">${euro(totaal / 100)}</td></tr></table>`;
   const link = `${SITE}/allocatie/?c=${encodeURIComponent(o.code || "")}`;
   const inhoud =
-    alinea(o.bedrijfsnaam ? `Beste ${html(o.bedrijfsnaam)},` : "Hallo,") +
+    alinea(o.bedrijfsnaam ? `Beste ${html(voornaam(o.bedrijfsnaam))},` : "Hallo,") +
     tekstAlineas(a) +
     kopje("Wat we voor je hebben gereserveerd") +
     tabel +
@@ -436,12 +438,12 @@ export const mailAllocatieParticulier = (o, a, regels, ctx) => {
 // "Je bestelling ligt klaar" (knop in de backoffice bij Ophalen bij Oocker, supabase/033)
 export const mailKlaar = (h, en) => {
   const inhoud = en
-    ? alinea(`Dear ${html(h.naam)},`) +
+    ? alinea(`Dear ${html(voornaam(h.naam))},`) +
       alinea(`Your order ${html(h.bestelnummer)} is ready for pick-up at Oocker, Frederiksplein 29h, Amsterdam.`) +
       (h.bestelling ? vlak(html(h.bestelling)) : "") +
       alinea("Can’t make it in the coming week? Please let us know.") +
       alinea(`Email us at <a href="mailto:info@vmvwijnimport.com" style="color:${KLEUR.rood};">info@vmvwijnimport.com</a> or send a WhatsApp to +31 6 15 74 23 32.`)
-    : alinea(`Beste ${html(h.naam)},`) +
+    : alinea(`Beste ${html(voornaam(h.naam))},`) +
       alinea(`Je bestelling ${html(h.bestelnummer)} ligt klaar om op te halen bij Oocker, Frederiksplein 29h in Amsterdam.`) +
       (h.bestelling ? vlak(html(h.bestelling)) : "") +
       alinea("Kun je het in de komende week niet halen? Laat het ons graag weten.") +
@@ -470,7 +472,7 @@ export const mailAllocatie = (o, a, regels, account, ctx) => {
         ? "Je hebt al een account aangevraagd. Zodra we het hebben goedgekeurd, kun je je allocatie in het horecaportaal accepteren of weigeren."
         : "Je hebt nog geen account bij ons horecaportaal. Vraag er een aan met dit e-mailadres; zodra we het hebben goedgekeurd, kun je je allocatie daar accepteren of weigeren.");
   const inhoud =
-    alinea(o.contactpersoon ? `Beste ${html(o.contactpersoon)},` : "Hallo,") +
+    alinea(o.contactpersoon ? `Beste ${html(voornaam(o.contactpersoon))},` : "Hallo,") +
     alineas +
     kopje(`Allocatie voor ${html(o.bedrijfsnaam)}`) +
     regelTabel(berekend, (r) => `${euro(r.prijs)} per fles`) +
@@ -637,7 +639,7 @@ export const mailParticulierAanvraag = (p, ctx) => {
 };
 export const mailParticulierWelkom = (p, ctx) => {
   const inhoud =
-    alinea(`Beste ${html(p.naam)},`) +
+    alinea(`Beste ${html(voornaam(p.naam))},`) +
     alinea("Je account bij VMV Wijnimport is goedgekeurd. Log in met je e-mailadres en wachtwoord. Je ziet dan je bestellingen en je allocaties, ook van eerder, en je gegevens staan al klaar als je iets bestelt.") +
     `<div style="margin:8px 0 24px;">${knop("Naar je account", `${SITE}/account/`, true)}</div>` +
     alinea(contactRegel);
