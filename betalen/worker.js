@@ -235,7 +235,7 @@ const omhulsel = (kop, voorvertoning, inhoud) => `<!doctype html>
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${html(voorvertoning)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${KLEUR.wit};"><tr><td align="center" style="padding:24px 8px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border:1px solid ${KLEUR.lijn};">
-    <tr><td bgcolor="${KLEUR.zwart}" style="background:${KLEUR.zwart};line-height:0;font-size:0;">
+    <tr><td bgcolor="#EFEDC4" style="background:#EFEDC4;line-height:0;font-size:0;">
       <img src="${KOPBAND}" width="600" alt="VMV wijnimport" style="display:block;border:0;width:100%;max-width:600px;height:auto;">
     </td></tr>
     <tr><td class="vak" style="padding:40px 32px 40px;">
