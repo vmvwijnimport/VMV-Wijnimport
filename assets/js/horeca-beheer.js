@@ -2913,6 +2913,7 @@
         if (a) openAllocatie(a);
         veld("allocatievoorbeeld").hidden = !voorbeeld;
         tellers();
+        toonAllocaties();   // ook het overzicht onder het formulier bijwerken
         return id;
       });
   };

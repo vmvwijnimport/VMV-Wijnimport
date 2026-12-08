@@ -112,12 +112,15 @@ document.addEventListener("DOMContentLoaded", function () {
       ul.appendChild(li);
     });
     veld("minder").hidden = !(a.open && a.minder_mag);
-    veld("termijn").hidden = !a.open;
+    veld("termijn").hidden = !a.open && !a.voorbeeld;
     veld("termijn").textContent = t("Reageer vóór " + moment(a.reageer_voor) + ".", "Please respond before " + moment(a.reageer_voor) + ".");
 
     var stand = veld("stand");
     stand.hidden = a.open;
-    stand.textContent = a.status === "geaccepteerd"
+    stand.textContent = a.voorbeeld
+      ? t("Dit is een voorbeeld: deze allocatie is nog niet verstuurd. Zodra de mail is verstuurd, kan de ontvanger hier kiezen hoe hij de wijn krijgt en betalen.",
+          "This is a preview: this allocation hasn’t been sent yet. Once the email has been sent, the recipient can choose delivery and pay here.")
+      : a.status === "geaccepteerd"
       ? t("Je hebt betaald" + (a.bestelnummer ? " (bestelling " + a.bestelnummer + ")" : "") + ". Je kreeg een bevestiging per mail. Bedankt!",
           "You’ve paid" + (a.bestelnummer ? " (order " + a.bestelnummer + ")" : "") + ". You received a confirmation by email. Thank you!")
       : a.status === "geweigerd" ? t("Je doet deze keer niet mee. Bedankt dat je het liet weten.", "You’re passing this time. Thanks for letting us know.")
