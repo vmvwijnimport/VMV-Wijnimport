@@ -2279,11 +2279,14 @@
       .finally(function () { vak.disabled = false; });
   });
 
-  // ---------- Particulieren: accounts goedkeuren of afwijzen (supabase/034) ----------
-  var pfilter = "in_afwachting";
+  // ---------- Particulieren: één klantenlijst (supabase/034) ----------
+  // Accounts, mensen uit allocaties voor particulieren en kopers uit de webwinkel, samengevoegd op e-mailadres.
+  // Alleen een account kun je goedkeuren of afwijzen.
+  var pfilter = null;   // null = nog niet gekozen: eerst de aanvragen als die er zijn, anders alle
   pagina.querySelectorAll("[data-pfilter]").forEach(function (k) {
     k.addEventListener("click", function () { pfilter = k.dataset.pfilter; toonParticulieren(); });
   });
+  veld("particulierzoek").addEventListener("input", function () { toonParticulieren(); });
   var particulierActie = function (p, status, knop) {
     var plek = veld("particuliermelding");
     melding(plek);
@@ -2298,59 +2301,95 @@
       })
       .catch(function (err) { bezig(knop); melding(plek, vertaal(err), "fout"); });
   };
+  var klantenlijst = function () {
+    var per = {}, lijst = [];
+    var mens = function (email, naam) {
+      var m = String(email || "").trim().toLowerCase();
+      if (!m) return null;
+      if (!per[m]) { per[m] = { email: m, naam: String(naam || "").trim() || m, plaats: "", account: null, bestellingen: [], allocaties: [] }; lijst.push(per[m]); }
+      return per[m];
+    };
+    data.particulieren.forEach(function (p) { var x = mens(p.email, p.naam); x.account = p; x.naam = p.naam; x.plaats = p.plaats; });
+    data.hedonist.forEach(function (h) {
+      var x = mens(h.email, h.naam);
+      if (!x) return;
+      x.bestellingen.push(h);
+      if (!x.plaats && h.adres && h.adres !== "Ophalen") x.plaats = stadVan(h);
+    });
+    data.allocaties.filter(function (a) { return a.soort === "particulier"; }).forEach(function (a) {
+      (a.allocatie_ontvangers || []).forEach(function (o) { var x = mens(o.email, o.bedrijfsnaam); if (x) x.allocaties.push({ a: a, o: o }); });
+    });
+    return lijst.sort(function (x, y) { return x.naam.localeCompare(y.naam, "nl", { sensitivity: "base" }); });
+  };
   var toonParticulieren = function () {
     veld("particulierscript").hidden = !!data.particulierenKlaar;
-    var namen = { in_afwachting: "Aanvragen", goedgekeurd: "Goedgekeurd", afgewezen: "Afgewezen" };
+    var alle = klantenlijst();
+    var aanvragen = alle.filter(function (x) { return x.account && x.account.status === "in_afwachting"; }).length;
+    if (pfilter === null) pfilter = aanvragen ? "in_afwachting" : "";
+    var past = function (x, f) {
+      return !f || (f === "in_afwachting" ? x.account && x.account.status === "in_afwachting"
+        : f === "account" ? x.account && x.account.status === "goedgekeurd" : !x.account || x.account.status === "afgewezen");
+    };
+    var namen = { in_afwachting: "Aanvragen", account: "Met account", geen: "Zonder account" };
     pagina.querySelectorAll("[data-pfilter]").forEach(function (k) {
       var f = k.dataset.pfilter;
-      var n = data.particulieren.filter(function (p) { return !f || p.status === f; }).length;
-      k.textContent = (f ? namen[f] : "Alle") + " (" + n + ")";
+      k.textContent = (f ? namen[f] : "Alle") + " (" + alle.filter(function (x) { return past(x, f); }).length + ")";
       k.setAttribute("aria-pressed", f === pfilter ? "true" : "false");
     });
+    var zoek = veld("particulierzoek").value.trim().toLowerCase();
+    var lijst = alle.filter(function (x) { return past(x, pfilter) && (!zoek || (x.naam + " " + x.email + " " + x.plaats).toLowerCase().indexOf(zoek) >= 0); });
     var doel = veld("particulierlijst");
     doel.textContent = "";
-    var lijst = data.particulieren.filter(function (p) { return !pfilter || p.status === pfilter; });
-    lijst.forEach(function (p) {
-      var mail = String(p.email).toLowerCase();
-      var orders = data.hedonist.filter(function (h) { return String(h.email || "").toLowerCase() === mail; });
+    lijst.forEach(function (x) {
+      var p = x.account;
       var d = el("details", "bestelling");
       var s = el("summary", "bestelling__kop beheer__hkop");
       var c1 = el("span", "beheer__cel");
-      c1.appendChild(el("strong", null, p.naam));
-      c1.appendChild(el("small", null, "Aangevraagd " + datum(p.aangemaakt_op, true)));
+      c1.appendChild(el("strong", null, x.naam));
+      c1.appendChild(el("small", null, x.plaats || (p ? "Aangevraagd " + datum(p.aangemaakt_op, true) : "")));
       var c2 = el("span", "beheer__cel");
-      c2.appendChild(el("span", null, p.email));
-      c2.appendChild(el("small", null, [p.plaats, orders.length ? orders.length + (orders.length === 1 ? " bestelling" : " bestellingen") + " in de webwinkel" : "nog geen bestellingen"].filter(Boolean).join(", ")));
+      c2.appendChild(el("span", null, x.email));
+      c2.appendChild(el("small", null, [x.bestellingen.length ? x.bestellingen.length + (x.bestellingen.length === 1 ? " bestelling" : " bestellingen") : "",
+        x.allocaties.length ? x.allocaties.length + (x.allocaties.length === 1 ? " allocatie" : " allocaties") : ""].filter(Boolean).join(", ") || "Nog niets"));
       var c3 = el("span", "beheer__cel beheer__labels");
-      c3.appendChild(el("span", "label label--" + p.status, STATUS_KLANT[p.status] || p.status));
+      if (p) c3.appendChild(el("span", "label label--" + p.status, p.status === "goedgekeurd" ? "Account" : STATUS_KLANT[p.status] || p.status));
+      else c3.appendChild(el("span", "label", "Geen account"));
       s.appendChild(c1); s.appendChild(c2); s.appendChild(c3); s.appendChild(el("span", "beheer__cel"));
       d.appendChild(s);
       var dl = el("dl", "beheer__gegevens beheer__gegevens--breed");
-      [["Naam", p.naam], ["E-mail", p.email], ["Telefoon", p.telefoon], ["Adres", p.straat ? p.straat + ", " + p.postcode + " " + p.plaats : ""],
-       ["Bestellingen", orders.map(function (h) { return h.bestelnummer + " (" + datum(h.betaald_op, true) + ")"; }).join(", ")]].forEach(function (x) {
-        if (!x[1]) return;
-        var rij = el("div");
-        rij.appendChild(el("dt", null, x[0]));
-        rij.appendChild(el("dd", null, x[1]));
-        dl.appendChild(rij);
+      var laatste = x.bestellingen[0];
+      [["E-mail", x.email], ["Telefoon", p ? p.telefoon : laatste ? laatste.telefoon : ""],
+       ["Adres", p && p.straat ? p.straat + ", " + p.postcode + " " + p.plaats : laatste && laatste.adres !== "Ophalen" ? laatste.adres : ""],
+       ["Bestellingen", x.bestellingen.map(function (h) { return h.bestelnummer + " (" + datum(h.betaald_op, true) + ")"; }).join(", ")],
+       ["Allocaties", x.allocaties.map(function (y) {
+         return y.a.naam + ": " + (y.o.status === "geaccepteerd" ? "betaald" : y.o.status === "geweigerd" ? "geweigerd" : !y.o.gemaild_op ? "nog niet gemaild" : alOpen(y.a) ? "wacht" : "geen reactie");
+       }).join(", ")],
+       ["Account", p ? (p.status === "goedgekeurd" ? "Ja, sinds " : "Aangevraagd ") + datum(p.aangemaakt_op, true) : "Nee"]].forEach(function (rij) {
+        if (!rij[1]) return;
+        var div = el("div");
+        div.appendChild(el("dt", null, rij[0]));
+        div.appendChild(el("dd", null, rij[1]));
+        dl.appendChild(div);
       });
       d.appendChild(dl);
-      var vak = el("div", "beheer__hknop");
-      var knop = function (tekst, status, primair) {
-        var k = el("button", "knop " + (primair ? "knop--primair" : "knop--secundair"), tekst);
-        k.type = "button";
-        k.addEventListener("click", function () { particulierActie(p, status, k); });
-        vak.appendChild(k);
-      };
-      if (p.status !== "goedgekeurd") knop("Goedkeuren", "goedgekeurd", true);
-      if (p.status === "in_afwachting") knop("Afwijzen", "afgewezen");
-      if (p.status === "goedgekeurd") knop("Toegang intrekken", "afgewezen");
-      d.appendChild(vak);
+      if (p) {
+        var vak = el("div", "beheer__hknop");
+        var knop = function (tekst, status, primair) {
+          var k = el("button", "knop " + (primair ? "knop--primair" : "knop--secundair"), tekst);
+          k.type = "button";
+          k.addEventListener("click", function () { particulierActie(p, status, k); });
+          vak.appendChild(k);
+        };
+        if (p.status !== "goedgekeurd") knop("Account goedkeuren", "goedgekeurd", true);
+        if (p.status === "in_afwachting") knop("Afwijzen", "afgewezen");
+        if (p.status === "goedgekeurd") knop("Toegang intrekken", "afgewezen");
+        d.appendChild(vak);
+      }
       doel.appendChild(d);
     });
     var leeg = veld("particulierleeg");
     leeg.hidden = lijst.length > 0;
-    leeg.textContent = pfilter === "in_afwachting" ? "Er zijn geen nieuwe aanvragen." : "Geen particulieren.";
+    leeg.textContent = zoek ? "Niemand gevonden met deze zoekterm." : pfilter === "in_afwachting" ? "Er zijn geen nieuwe aanvragen." : "Geen particulieren.";
   };
 
   // ---------- Allocaties (supabase/032) ----------

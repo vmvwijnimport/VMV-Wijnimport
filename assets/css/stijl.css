@@ -1633,6 +1633,8 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__verdeel input.beheer__verdeelaantal { width: 5rem; height: 40px; padding: 0 8px; text-align: right; }
 .beheer__verdeel tfoot th, .beheer__verdeel tfoot td { font-weight: 500; color: var(--zwart); }
 .beheer__verdeelacties { white-space: nowrap; }
+.beheer__pzoek { max-width: 28rem; }
+.beheer__pzoek input { width: 100%; }
 .beheer__allocatieknoppen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
 .beheer__allocatiekies { margin: 0 0 var(--s-3); padding: var(--s-3); background: var(--wit); border: 1px solid var(--lijn); }
 .beheer__allocatiekies[hidden] { display: none; }
