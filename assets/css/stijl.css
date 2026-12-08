@@ -1116,6 +1116,18 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 @media (max-width: 36rem) {
   .allocatie { padding: var(--s-3) var(--s-2); }
 }
+/* Account voor particulieren (/account/, supabase/034) */
+.account [hidden] { display: none !important; }
+.account__blok { max-width: 46rem; margin: 0 0 var(--s-8); }
+.account__blok > h2 { margin: 0 0 var(--s-3); font-size: var(--fs-h2); font-weight: 300; color: var(--zwart); }
+.account__bestelling { padding: var(--s-2) 0; border-bottom: 1px solid var(--lijn); }
+.account__bestelling:first-child { border-top: 1px solid var(--zwart); }
+.account__bestelling p { margin: 4px 0 0; }
+.account__bestelkop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
+.account__bestelkop strong { font-weight: 500; color: var(--zwart); }
+.account__bestelkop .label { margin-left: auto; }
+.account__gegevens { margin: 0; }
+
 /* Allocatiepagina voor particulieren (/allocatie/, supabase/033) */
 .allocatie__verhaal { margin-top: var(--s-3); }
 .allocatie__tussenkop { margin: var(--s-6) 0 var(--s-2); font-size: var(--fs-h3); font-weight: 300; color: var(--zwart); }

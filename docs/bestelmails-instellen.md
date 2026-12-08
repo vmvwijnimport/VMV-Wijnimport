@@ -144,3 +144,11 @@ De volgorde is belangrijk:
 4. Cloudflare → Workers → vmv-betalen → Edit code: plak de nieuwe `betalen/worker.js` en klik op Deploy.
 5. Zeg tegen Claude "zet het live".
 6. Proef: een allocatie voor particulieren met één wijn en jezelf als ontvanger; betaal en kijk of de bestelling onder Webwinkel komt en de factuur in e-Boekhouden.
+
+## Update 8 dec: accounts voor particulieren
+
+1. Supabase → SQL Editor → New query: plak `supabase/034-particuliere-accounts.sql` en klik op Run.
+2. Supabase → Edge Functions → bestelmail → Code: plak de nieuwe `supabase/functions/bestelmail/index.ts` en klik op Deploy.
+3. Supabase → Authentication → Emails → Templates → Confirm signup: onderwerp "Bevestig je e-mailadres", en als tekst de inhoud van `supabase/mails/bevestig-aanmelding.html`. Opslaan.
+4. Zeg tegen Claude "zet het live".
+5. Proef: vraag op /account/ een account aan met een eigen e-mailadres, bevestig het, keur het goed in de backoffice onder Particulieren en log in.

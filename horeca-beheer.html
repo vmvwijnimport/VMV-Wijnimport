@@ -86,6 +86,7 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <a href="#drops" data-tab="drops">Drops</a>
         <p class="beheer__groep">Klanten</p>
         <a href="#klanten" data-tab="klanten">Horecaklanten <span data-teller="klanten"></span></a>
+        <a href="#particulieren" data-tab="particulieren">Particulieren <span data-teller="particulieren"></span></a>
         <a href="#nieuwsmail" data-tab="nieuwsmail">Nieuwsmail</a>
         <a href="#allocaties" data-tab="allocaties">Allocaties <span data-teller="allocaties"></span></a>
         <p class="beheer__groep">Facturen</p>
@@ -357,6 +358,21 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <button class="knop knop--secundair" type="submit">Bezorgkosten opslaan</button>
         <p class="formulier__status" role="status" aria-live="polite"></p>
       </form>
+    </div>
+
+    {%- comment -%} Accounts van particulieren (supabase/034): goedkeuren of afwijzen {%- endcomment -%}
+    <div data-scherm="particulieren" hidden>
+      <div class="regiokeuze beheer__filter" role="group" aria-label="Toon particulieren">
+        <button type="button" data-pfilter="in_afwachting" aria-pressed="true">Aanvragen</button>
+        <button type="button" data-pfilter="goedgekeurd" aria-pressed="false">Goedgekeurd</button>
+        <button type="button" data-pfilter="afgewezen" aria-pressed="false">Afgewezen</button>
+        <button type="button" data-pfilter="" aria-pressed="false">Alle</button>
+      </div>
+      <p class="beheer__klein beheer__lijstuitleg">Particulieren vragen een account aan op /account/. Na goedkeuring zien ze daar hun bestellingen uit de webwinkel en hun allocaties (ook van eerder, op e-mailadres), en staan hun gegevens klaar bij het afrekenen. Ze zien geen horecaprijzen.</p>
+      <p class="beheer__klein" data-veld="particulierscript" hidden>Dit werkt pas als supabase/034-particuliere-accounts.sql is uitgevoerd in Supabase.</p>
+      <p class="formulier__status" data-veld="particuliermelding" role="status" aria-live="polite"></p>
+      <div class="beheer__hedonist" data-veld="particulierlijst"></div>
+      <p class="beheer__leeg" data-veld="particulierleeg" hidden></p>
     </div>
 
     {%- comment -%} Nieuwsmail aan horecaklanten: alleen versturen na twee keer klikken {%- endcomment -%}

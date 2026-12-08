@@ -17,6 +17,7 @@ nl:
     hedonist: /hedonist/
     contact: /contact/
     horeca: /horeca/
+    account: /account/
   naar_inhoud: Naar de inhoud
   naar_home: naar de homepage
   menu: Menu
@@ -31,6 +32,7 @@ nl:
   contact: Contact
   horeca_login: Horeca login
   horeca: Horeca
+  account: Mijn account
   taalkeuze: Taal
   whatsapp_updates: WhatsApp-updates
   website: Website
@@ -142,6 +144,7 @@ en:
     hedonist: /en/hedonist/
     contact: /en/contact/
     horeca: /en/trade/
+    account: /en/account/
   naar_inhoud: Skip to content
   naar_home: to the homepage
   menu: Menu
@@ -156,6 +159,7 @@ en:
   contact: Contact
   horeca_login: Trade login
   horeca: Trade
+  account: My account
   taalkeuze: Language
   whatsapp_updates: WhatsApp updates
   website: Website

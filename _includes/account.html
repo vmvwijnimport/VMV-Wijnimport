@@ -1,0 +1,160 @@
+{%- comment -%}
+  Account voor particulieren (supabase/034): /account/ en /en/account/. Aanvragen, inloggen en wachtwoord
+  herstellen; na goedkeuring door VMV: de bestellingen uit de webwinkel, de allocaties en de eigen gegevens.
+  Geen horecaprijzen: die zijn alleen voor horecaklanten (/horeca/). Logica: assets/js/account.js.
+{%- endcomment -%}
+{%- assign en = false %}{% if page.taal == "en" %}{% assign en = true %}{% endif -%}
+<section class="pagina pagina--breed horeca account" id="account"
+         data-url="{{ site.horeca.supabase_url }}" data-sleutel="{{ site.horeca.supabase_key }}">
+  <header class="pagina__kop">
+    <h1>{% if en %}My account{% else %}Mijn account{% endif %}</h1>
+    <p class="pagina__intro" data-veld="intro">{% if en %}With an account you can see your orders and allocations in one place, and your details are filled in when you order. Request an account; once we’ve approved it, you can log in.{% else %}Met een account zie je je bestellingen en allocaties op één plek, en staan je gegevens klaar als je bestelt. Vraag een account aan; zodra we het hebben goedgekeurd, kun je inloggen.{% endif %}</p>
+  </header>
+
+  <p class="horeca__laden" data-toestand="laden">{% if en %}One moment…{% else %}Even geduld…{% endif %}</p>
+
+  {%- comment -%} ---------- Niet ingelogd ---------- {%- endcomment %}
+  <div class="contact__raster" data-toestand="uit" hidden>
+    <div>
+      <form class="formulier" id="ac-inlog" novalidate>
+        <h2>{% if en %}Log in{% else %}Inloggen{% endif %}</h2>
+        <div class="veld">
+          <label for="ac-in-email">{% if en %}Email address{% else %}E-mailadres{% endif %}</label>
+          <input id="ac-in-email" name="email" type="email" autocomplete="email" required aria-describedby="ac-in-email-fout">
+          <p class="veld__fout" id="ac-in-email-fout" hidden></p>
+        </div>
+        <div class="veld">
+          <label for="ac-in-wachtwoord">{% if en %}Password{% else %}Wachtwoord{% endif %}</label>
+          <input id="ac-in-wachtwoord" name="wachtwoord" type="password" autocomplete="current-password" required aria-describedby="ac-in-wachtwoord-fout">
+          <p class="veld__fout" id="ac-in-wachtwoord-fout" hidden></p>
+        </div>
+        <button class="knop knop--primair" type="submit">{% if en %}Log in{% else %}Inloggen{% endif %}</button>
+        <p class="formulier__status" role="status" aria-live="polite"></p>
+        <p class="horeca__klein"><button class="tekstknop" type="button" data-actie="vergeten">{% if en %}Forgot your password?{% else %}Wachtwoord vergeten?{% endif %}</button></p>
+      </form>
+
+      <form class="formulier" id="ac-vergeten" novalidate hidden>
+        <h2>{% if en %}Forgot your password{% else %}Wachtwoord vergeten{% endif %}</h2>
+        <p>{% if en %}Enter your email address. We’ll send you a link to choose a new password.{% else %}Vul je e-mailadres in. Je krijgt een link om een nieuw wachtwoord te kiezen.{% endif %}</p>
+        <div class="veld">
+          <label for="ac-ve-email">{% if en %}Email address{% else %}E-mailadres{% endif %}</label>
+          <input id="ac-ve-email" name="email" type="email" autocomplete="email" required aria-describedby="ac-ve-email-fout">
+          <p class="veld__fout" id="ac-ve-email-fout" hidden></p>
+        </div>
+        <button class="knop knop--primair" type="submit">{% if en %}Send the link{% else %}Stuur de link{% endif %}</button>
+        <p class="formulier__status" role="status" aria-live="polite"></p>
+        <p class="horeca__klein"><button class="tekstknop" type="button" data-actie="terug-inloggen">{% if en %}Back to log in{% else %}Terug naar inloggen{% endif %}</button></p>
+      </form>
+    </div>
+
+    <form class="formulier" id="ac-aanvraag" novalidate>
+      <h2>{% if en %}Request an account{% else %}Account aanvragen{% endif %}</h2>
+      <p>{% if en %}After your request we’ll check your details. Once your account is approved, you can log in. Use the email address you order with, so you’ll also see your earlier orders.{% else %}Na je aanvraag kijken we je gegevens na. Zodra je account is goedgekeurd, kun je inloggen. Gebruik het e-mailadres waarmee je bestelt, dan zie je ook je eerdere bestellingen.{% endif %}</p>
+      <div class="veld">
+        <label for="ac-aa-naam">{% if en %}Name{% else %}Naam{% endif %}</label>
+        <input id="ac-aa-naam" name="naam" autocomplete="name" required aria-describedby="ac-aa-naam-fout">
+        <p class="veld__fout" id="ac-aa-naam-fout" hidden></p>
+      </div>
+      <div class="veld">
+        <label for="ac-aa-email">{% if en %}Email address{% else %}E-mailadres{% endif %}</label>
+        <input id="ac-aa-email" name="email" type="email" autocomplete="email" required aria-describedby="ac-aa-email-fout">
+        <p class="veld__fout" id="ac-aa-email-fout" hidden></p>
+      </div>
+      <div class="veld">
+        <label for="ac-aa-telefoon">{% if en %}Phone number{% else %}Telefoonnummer{% endif %}</label>
+        <input id="ac-aa-telefoon" name="telefoon" type="tel" autocomplete="tel" required aria-describedby="ac-aa-telefoon-fout">
+        <p class="veld__fout" id="ac-aa-telefoon-fout" hidden></p>
+      </div>
+      <div class="veld">
+        <label for="ac-aa-straat">{% if en %}Street and house number{% else %}Straat en huisnummer{% endif %}</label>
+        <input id="ac-aa-straat" name="straat" autocomplete="street-address" required aria-describedby="ac-aa-straat-fout">
+        <p class="veld__fout" id="ac-aa-straat-fout" hidden></p>
+      </div>
+      <div class="veld veld--rij">
+        <div>
+          <label for="ac-aa-postcode">{% if en %}Postcode{% else %}Postcode{% endif %}</label>
+          <input id="ac-aa-postcode" name="postcode" autocomplete="postal-code" required aria-describedby="ac-aa-postcode-fout">
+          <p class="veld__fout" id="ac-aa-postcode-fout" hidden></p>
+        </div>
+        <div>
+          <label for="ac-aa-plaats">{% if en %}Town or city{% else %}Plaats{% endif %}</label>
+          <input id="ac-aa-plaats" name="plaats" autocomplete="address-level2" required aria-describedby="ac-aa-plaats-fout">
+          <p class="veld__fout" id="ac-aa-plaats-fout" hidden></p>
+        </div>
+      </div>
+      <div class="veld">
+        <label for="ac-aa-wachtwoord">{% if en %}Choose a password{% else %}Kies een wachtwoord{% endif %} <span class="veld__optioneel">{% if en %}(at least 8 characters){% else %}(minimaal 8 tekens){% endif %}</span></label>
+        <input id="ac-aa-wachtwoord" name="wachtwoord" type="password" autocomplete="new-password" required aria-describedby="ac-aa-wachtwoord-fout">
+        <p class="veld__fout" id="ac-aa-wachtwoord-fout" hidden></p>
+      </div>
+      <label class="akkoord"><input type="checkbox" name="achttien"> {% if en %}I am 18 or over{% else %}Ik ben 18 jaar of ouder{% endif %}</label>
+      <label class="akkoord"><input type="checkbox" name="privacy"> {% if en %}I have read the{% else %}Ik heb de{% endif %} <a href="{{ '/privacy/' | relative_url }}" target="_blank" rel="noopener">{% if en %}privacy statement (in Dutch){% else %}privacyverklaring{% endif %}</a>{% unless en %} gelezen{% endunless %}</label>
+      <button class="knop knop--primair" type="submit">{% if en %}Request an account{% else %}Account aanvragen{% endif %}</button>
+      <p class="formulier__status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+
+  {%- comment -%} ---------- Ingelogd, nog niet goedgekeurd, of afgewezen ---------- {%- endcomment %}
+  <div class="formulier horeca__melding" data-toestand="in_afwachting" hidden>
+    <h2>{% if en %}Your request is being reviewed{% else %}Je aanvraag is in behandeling{% endif %}</h2>
+    <p>{% if en %}Thank you for your request. We’ll let you know by email once your account has been approved.{% else %}Bedankt voor je aanvraag. We laten je per mail weten zodra je account is goedgekeurd.{% endif %}</p>
+    <button class="knop knop--secundair" type="button" data-actie="uitloggen">{% if en %}Log out{% else %}Uitloggen{% endif %}</button>
+  </div>
+  <div class="formulier horeca__melding" data-toestand="afgewezen" hidden>
+    <h2>{% if en %}Your request wasn’t approved{% else %}Je aanvraag is niet goedgekeurd{% endif %}</h2>
+    <p>{% if en %}Feel free to get in touch at{% else %}Neem gerust contact met ons op via{% endif %} <a href="mailto:{{ site.email }}">{{ site.email }}</a>.</p>
+    <button class="knop knop--secundair" type="button" data-actie="uitloggen">{% if en %}Log out{% else %}Uitloggen{% endif %}</button>
+  </div>
+  <div class="formulier horeca__melding" data-toestand="horeca" hidden>
+    <h2>{% if en %}This is a trade account{% else %}Dit is een horeca-account{% endif %}</h2>
+    <p>{% if en %}Your orders and allocations are in the trade portal.{% else %}Je bestellingen en allocaties staan in het horecaportaal.{% endif %}</p>
+    <p><a class="knop knop--primair" href="{% if en %}{{ '/en/trade/' | relative_url }}{% else %}{{ '/horeca/' | relative_url }}{% endif %}">{% if en %}To the trade portal{% else %}Naar het horecaportaal{% endif %}</a></p>
+  </div>
+  <div class="formulier horeca__melding" data-toestand="nieuw-wachtwoord" hidden>
+    <form id="ac-nieuw" novalidate>
+      <h2>{% if en %}Choose a new password{% else %}Kies een nieuw wachtwoord{% endif %}</h2>
+      <div class="veld">
+        <label for="ac-nw-wachtwoord">{% if en %}New password{% else %}Nieuw wachtwoord{% endif %} <span class="veld__optioneel">{% if en %}(at least 8 characters){% else %}(minimaal 8 tekens){% endif %}</span></label>
+        <input id="ac-nw-wachtwoord" name="wachtwoord" type="password" autocomplete="new-password" required aria-describedby="ac-nw-wachtwoord-fout">
+        <p class="veld__fout" id="ac-nw-wachtwoord-fout" hidden></p>
+      </div>
+      <button class="knop knop--primair" type="submit">{% if en %}Save password{% else %}Wachtwoord opslaan{% endif %}</button>
+      <p class="formulier__status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+
+  {%- comment -%} ---------- Goedgekeurd: allocaties, bestellingen en gegevens ---------- {%- endcomment %}
+  <div class="account__overzicht" data-toestand="goedgekeurd" hidden>
+    <div class="horeca__balk">
+      <p>{% if en %}Logged in as{% else %}Ingelogd als{% endif %} <strong data-veld="naam"></strong></p>
+      <button class="knop knop--secundair" type="button" data-actie="uitloggen">{% if en %}Log out{% else %}Uitloggen{% endif %}</button>
+    </div>
+    <section class="account__blok" data-veld="allocatieblok" hidden>
+      <h2>{% if en %}Allocations{% else %}Allocaties{% endif %}</h2>
+      <div data-veld="allocaties"></div>
+    </section>
+    <section class="account__blok">
+      <h2>{% if en %}Orders{% else %}Bestellingen{% endif %}</h2>
+      <div data-veld="bestellingen"></div>
+    </section>
+    <section class="account__blok">
+      <h2>{% if en %}Your details{% else %}Je gegevens{% endif %}</h2>
+      <form class="formulier account__gegevens" id="ac-gegevens" novalidate>
+        <p class="horeca__klein">{% if en %}These are filled in when you order. Your email address:{% else %}Deze staan klaar als je bestelt. Je e-mailadres:{% endif %} <strong data-veld="email"></strong></p>
+        <div class="veld"><label for="ac-ge-naam">{% if en %}Name{% else %}Naam{% endif %}</label><input id="ac-ge-naam" name="naam" autocomplete="name"></div>
+        <div class="veld"><label for="ac-ge-telefoon">{% if en %}Phone number{% else %}Telefoonnummer{% endif %}</label><input id="ac-ge-telefoon" name="telefoon" type="tel" autocomplete="tel"></div>
+        <div class="veld"><label for="ac-ge-straat">{% if en %}Street and house number{% else %}Straat en huisnummer{% endif %}</label><input id="ac-ge-straat" name="straat" autocomplete="street-address"></div>
+        <div class="veld veld--rij">
+          <div><label for="ac-ge-postcode">Postcode</label><input id="ac-ge-postcode" name="postcode" autocomplete="postal-code"></div>
+          <div><label for="ac-ge-plaats">{% if en %}Town or city{% else %}Plaats{% endif %}</label><input id="ac-ge-plaats" name="plaats" autocomplete="address-level2"></div>
+        </div>
+        <button class="knop knop--secundair" type="submit">{% if en %}Save{% else %}Opslaan{% endif %}</button>
+        <p class="formulier__status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </div>
+
+  <p class="formulier__status horeca__fout" data-toestand="fout" hidden></p>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="{{ '/assets/js/account.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

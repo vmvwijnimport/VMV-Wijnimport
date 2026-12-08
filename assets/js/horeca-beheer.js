@@ -62,7 +62,7 @@
   var TYPE_ZAAK = { restaurant: "Restaurant", bar: "Bar", wijnbar: "Wijnbar", slijterij: "Slijterij", overig: "Overig" };
 
   // ---------- Gegevens ----------
-  var data = { bestellingen: [], klanten: [], inst: null, producten: [], hedonist: [], nieuws: [], drops: [], dropBestellingen: [], dropKosten: null, allocaties: [] };
+  var data = { bestellingen: [], klanten: [], inst: null, producten: [], hedonist: [], nieuws: [], drops: [], dropBestellingen: [], dropKosten: null, allocaties: [], particulieren: [] };
   var laadAlles = function () {
     return Promise.all([
       db.from("bestellingen")
@@ -78,7 +78,8 @@
       db.from("drop_instellingen").select("*").maybeSingle(),
       db.from("drops").select("groep").limit(1),
       db.from("drops").select("soort").limit(1),
-      db.from("allocaties").select("*, allocatie_ontvangers(*, allocatie_regels(*))").eq("verwijderd", false).order("aangemaakt_op", { ascending: false })
+      db.from("allocaties").select("*, allocatie_ontvangers(*, allocatie_regels(*))").eq("verwijderd", false).order("aangemaakt_op", { ascending: false }),
+      db.from("particulieren").select("*").order("aangemaakt_op", { ascending: false })
     ]).then(function (r) {
       // De Hedonist-tabel bestaat pas na supabase/015; zonder die tabel werkt de rest gewoon
       r.slice(0, 4).forEach(function (x) { if (x.error) throw x.error; });
@@ -92,6 +93,8 @@
       data.dropPakket = !r[10].error;             // een pakket in een drop: pas na supabase/029
       data.allocaties = r[11].error ? [] : r[11].data;   // bestaan pas na supabase/032
       data.allocatiesKlaar = !r[11].error;
+      data.particulieren = r[12].error ? [] : r[12].data;   // bestaan pas na supabase/034
+      data.particulierenKlaar = !r[12].error;
       data.bestellingen = r[0].data;
       data.bestellingen.forEach(function (b) { b.bestelregels.sort(function (x, y) { return x.id - y.id; }); });
       data.klanten = r[1].data;
@@ -152,9 +155,9 @@
     var h = location.hash.slice(1) || "start";
     var m = /^(bestelling|klant|wijn|lijst)-(.+)$/.exec(h);
     // #prijslijst (en het oude #wijnen) is het overzicht van de wijnen met hun prijzen
-    var scherm = m ? m[1] : h === "prijslijst" || h === "wijnen" ? "wijnen" : (["start", "klanten", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "allocaties", "koppelen"].indexOf(h) >= 0 ? h : "bestellingen");
+    var scherm = m ? m[1] : h === "prijslijst" || h === "wijnen" ? "wijnen" : (["start", "klanten", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "allocaties", "particulieren", "koppelen"].indexOf(h) >= 0 ? h : "bestellingen");
     schermen.forEach(function (s) { s.hidden = s.dataset.scherm !== scherm; });
-    var tab = scherm === "klant" || scherm === "klanten" ? "klanten" : ["wijn", "wijnen", "lijst", "koppelen"].indexOf(scherm) >= 0 ? "prijslijst" : ["start", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "allocaties"].indexOf(scherm) >= 0 ? scherm : "bestellingen";
+    var tab = scherm === "klant" || scherm === "klanten" ? "klanten" : ["wijn", "wijnen", "lijst", "koppelen"].indexOf(scherm) >= 0 ? "prijslijst" : ["start", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "allocaties", "particulieren"].indexOf(scherm) >= 0 ? scherm : "bestellingen";
     // Bij afdrukken alleen de prijslijst (zie stijl.css, @media print)
     document.body.classList.toggle("drukt-prijslijst", scherm === "lijst");
     pagina.querySelectorAll("[data-tab]").forEach(function (a) {
@@ -184,6 +187,7 @@
     if (scherm === "start") toonStart();
     if (scherm === "nieuwsmail") toonNieuws();
     if (scherm === "allocaties") toonAllocaties();
+    if (scherm === "particulieren") toonParticulieren();
     if (scherm === "koppelen") toonKoppelen();
     if (scherm === "lijst") { lijstsoort = m[2] === "particulier" ? "particulier" : "horeca"; toonPrijslijst(); }
   };
@@ -204,6 +208,9 @@
     if (nieuw) tedoen.push(nieuw + (nieuw === 1 ? " nieuwe bestelling" : " nieuwe bestellingen"));
     if (teLeveren) tedoen.push(teLeveren + " uit de webwinkel te leveren");
     if (aanvragen) tedoen.push(aanvragen + (aanvragen === 1 ? " aanvraag" : " aanvragen") + " van horeca");
+    var pAanvragen = data.particulieren.filter(function (p) { return p.status === "in_afwachting"; }).length;
+    pagina.querySelector("[data-teller=particulieren]").textContent = pAanvragen || "";
+    if (pAanvragen) tedoen.push(pAanvragen + (pAanvragen === 1 ? " aanvraag" : " aanvragen") + " van particulieren");
     veld("samenvatting").textContent = tedoen.length ? "Te doen: " + tedoen.join(", ") : "Er wacht niets op je";
   };
 
@@ -2272,6 +2279,80 @@
       .finally(function () { vak.disabled = false; });
   });
 
+  // ---------- Particulieren: accounts goedkeuren of afwijzen (supabase/034) ----------
+  var pfilter = "in_afwachting";
+  pagina.querySelectorAll("[data-pfilter]").forEach(function (k) {
+    k.addEventListener("click", function () { pfilter = k.dataset.pfilter; toonParticulieren(); });
+  });
+  var particulierActie = function (p, status, knop) {
+    var plek = veld("particuliermelding");
+    melding(plek);
+    bezig(knop, "Bezig…");
+    db.rpc("beheer_particulier", { particulier: p.id, status: status })
+      .then(function (r) {
+        if (r.error) throw r.error;
+        p.status = status;
+        tellers();
+        toonParticulieren();
+        melding(veld("particuliermelding"), p.naam + (status === "goedgekeurd" ? " is goedgekeurd en krijgt een welkomstmail." : status === "afgewezen" ? " is afgewezen." : " staat weer bij de aanvragen."), "goed");
+      })
+      .catch(function (err) { bezig(knop); melding(plek, vertaal(err), "fout"); });
+  };
+  var toonParticulieren = function () {
+    veld("particulierscript").hidden = !!data.particulierenKlaar;
+    var namen = { in_afwachting: "Aanvragen", goedgekeurd: "Goedgekeurd", afgewezen: "Afgewezen" };
+    pagina.querySelectorAll("[data-pfilter]").forEach(function (k) {
+      var f = k.dataset.pfilter;
+      var n = data.particulieren.filter(function (p) { return !f || p.status === f; }).length;
+      k.textContent = (f ? namen[f] : "Alle") + " (" + n + ")";
+      k.setAttribute("aria-pressed", f === pfilter ? "true" : "false");
+    });
+    var doel = veld("particulierlijst");
+    doel.textContent = "";
+    var lijst = data.particulieren.filter(function (p) { return !pfilter || p.status === pfilter; });
+    lijst.forEach(function (p) {
+      var mail = String(p.email).toLowerCase();
+      var orders = data.hedonist.filter(function (h) { return String(h.email || "").toLowerCase() === mail; });
+      var d = el("details", "bestelling");
+      var s = el("summary", "bestelling__kop beheer__hkop");
+      var c1 = el("span", "beheer__cel");
+      c1.appendChild(el("strong", null, p.naam));
+      c1.appendChild(el("small", null, "Aangevraagd " + datum(p.aangemaakt_op, true)));
+      var c2 = el("span", "beheer__cel");
+      c2.appendChild(el("span", null, p.email));
+      c2.appendChild(el("small", null, [p.plaats, orders.length ? orders.length + (orders.length === 1 ? " bestelling" : " bestellingen") + " in de webwinkel" : "nog geen bestellingen"].filter(Boolean).join(", ")));
+      var c3 = el("span", "beheer__cel beheer__labels");
+      c3.appendChild(el("span", "label label--" + p.status, STATUS_KLANT[p.status] || p.status));
+      s.appendChild(c1); s.appendChild(c2); s.appendChild(c3); s.appendChild(el("span", "beheer__cel"));
+      d.appendChild(s);
+      var dl = el("dl", "beheer__gegevens beheer__gegevens--breed");
+      [["Naam", p.naam], ["E-mail", p.email], ["Telefoon", p.telefoon], ["Adres", p.straat ? p.straat + ", " + p.postcode + " " + p.plaats : ""],
+       ["Bestellingen", orders.map(function (h) { return h.bestelnummer + " (" + datum(h.betaald_op, true) + ")"; }).join(", ")]].forEach(function (x) {
+        if (!x[1]) return;
+        var rij = el("div");
+        rij.appendChild(el("dt", null, x[0]));
+        rij.appendChild(el("dd", null, x[1]));
+        dl.appendChild(rij);
+      });
+      d.appendChild(dl);
+      var vak = el("div", "beheer__hknop");
+      var knop = function (tekst, status, primair) {
+        var k = el("button", "knop " + (primair ? "knop--primair" : "knop--secundair"), tekst);
+        k.type = "button";
+        k.addEventListener("click", function () { particulierActie(p, status, k); });
+        vak.appendChild(k);
+      };
+      if (p.status !== "goedgekeurd") knop("Goedkeuren", "goedgekeurd", true);
+      if (p.status === "in_afwachting") knop("Afwijzen", "afgewezen");
+      if (p.status === "goedgekeurd") knop("Toegang intrekken", "afgewezen");
+      d.appendChild(vak);
+      doel.appendChild(d);
+    });
+    var leeg = veld("particulierleeg");
+    leeg.hidden = lijst.length > 0;
+    leeg.textContent = pfilter === "in_afwachting" ? "Er zijn geen nieuwe aanvragen." : "Geen particulieren.";
+  };
+
   // ---------- Allocaties (supabase/032) ----------
   // Wijnen verdelen over restaurants: een tabel met een rij per restaurant en een kolom per wijn.
   // Opslaan, voorbeeld, proef en versturen; versturen kan alleen na een tweede klik en gaat via de
@@ -2443,13 +2524,17 @@
     if (alParticulier()) {
       // Eerdere kopers uit de webwinkel (op e-mailadres, de nieuwste naam), op naam gesorteerd
       var bekend = alRijen.map(function (r) { return String(r.email).toLowerCase(); });
-      var kopers = {};
+      var kopers = {}, account = {};
+      data.particulieren.filter(function (p) { return p.status === "goedgekeurd"; }).forEach(function (p) {
+        var m = String(p.email).toLowerCase();
+        if (bekend.indexOf(m) < 0) { kopers[m] = p.naam; account[m] = true; }
+      });
       data.hedonist.forEach(function (h) {
         var m = String(h.email || "").trim().toLowerCase();
         if (m && !(m in kopers) && bekend.indexOf(m) < 0) kopers[m] = String(h.naam || "").trim() || m;
       });
       Object.keys(kopers).sort(function (x, y) { return kopers[x].localeCompare(kopers[y], "nl"); }).forEach(function (m) {
-        var o = el("option", null, kopers[m] + " (" + m + ")");
+        var o = el("option", null, kopers[m] + " (" + m + (account[m] ? ", heeft een account" : "") + ")");
         o.value = "p:" + m;
         o.dataset.naam = kopers[m];
         klant.appendChild(o);

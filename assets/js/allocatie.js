@@ -124,6 +124,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (a.open) {
       if (!form.naam.value) form.naam.value = a.naam || "";
       if (!form.email.value) form.email.value = a.email || "";
+      // Ingelogd met een account (supabase/034): telefoon en adres alvast invullen
+      if (window.vulAccount) window.vulAccount({ url: pagina.dataset.url, sleutel: pagina.dataset.sleutel }, form, { adres: "straat" });
       reken();
     }
   };

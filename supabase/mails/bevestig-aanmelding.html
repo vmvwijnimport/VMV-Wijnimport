@@ -1,9 +1,10 @@
 <!doctype html>
 <!--
   Supabase → Authentication → Emails → Templates → "Confirm signup".
-  Onderwerp: Bevestig je e-mailadres voor het horecaportaal
+  Onderwerp: Bevestig je e-mailadres
   Dezelfde opmaak als de bestelmails (supabase/functions/bestelmail/index.ts).
-  {{ .Data.contactpersoon }} komt uit het aanvraagformulier; {{ .ConfirmationURL }} is de bevestigingslink.
+  Voor horeca (/horeca/) en voor particulieren (/account/, supabase/034): .Data.aanvraag is "horeca" of
+  "particulier". .Data.contactpersoon of .Data.naam komt uit het aanvraagformulier; .ConfirmationURL is de link.
 -->
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
@@ -20,8 +21,8 @@
     </td></tr>
     <tr><td class="vak" style="padding:40px 32px 40px;">
       <h1 style="margin:0 0 24px;font-family:'Jost', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:30px;line-height:1.2;font-weight:300;color:#000000;">Bevestig je e-mailadres</h1>
-      <p style="margin:0 0 16px;font-family:'Jost', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:16px;line-height:1.55;color:#3A3A3A;">{{ if .Data.contactpersoon }}Beste {{ .Data.contactpersoon }},{{ else }}Hallo,{{ end }}</p>
-      <p style="margin:0 0 16px;font-family:'Jost', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:16px;line-height:1.55;color:#3A3A3A;">Bedankt voor je aanvraag voor het horecaportaal van VMV Wijnimport. Bevestig je e-mailadres met de knop hieronder.</p>
+      <p style="margin:0 0 16px;font-family:'Jost', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:16px;line-height:1.55;color:#3A3A3A;">{{ if .Data.contactpersoon }}Beste {{ .Data.contactpersoon }},{{ else if .Data.naam }}Beste {{ .Data.naam }},{{ else }}Hallo,{{ end }}</p>
+      <p style="margin:0 0 16px;font-family:'Jost', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:16px;line-height:1.55;color:#3A3A3A;">{{ if eq .Data.aanvraag "particulier" }}Bedankt voor je aanvraag voor een account bij VMV Wijnimport.{{ else }}Bedankt voor je aanvraag voor het horecaportaal van VMV Wijnimport.{{ end }} Bevestig je e-mailadres met de knop hieronder.</p>
       <div style="margin:8px 0 24px;">
         <table role="presentation" cellpadding="0" cellspacing="0" style="display:inline-table;margin:0 8px 8px 0;"><tr>
           <td style="background:#000000;border:1px solid #000000;">

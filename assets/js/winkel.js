@@ -444,6 +444,33 @@ document.addEventListener("DOMContentLoaded", function () {
 
   adresVelden();
   toon();
+  // Ingelogd met een account (/account/, supabase/034): naam, telefoon en adres alvast invullen
+  vulAccount(W.supabase, form, { adres: "straat" });
   // Staat er wijn in het mandje, dan prijs en voorraad bijwerken (op de Hedonist-pagina meteen, elders bij het openen van de lade)
   if (!LADE) ververs();
 });
+
+// Gegevens van het account van een particulier (supabase/034), als hij op deze site is ingelogd: de sessie
+// van Supabase staat in de opslag van de browser. Lege velden worden ingevuld; verlopen of geen account: niets.
+// namen: velden die in het formulier anders heten dan in het account (bijv. adres → straat).
+function vulAccount(sb, form, namen) {
+  if (!sb || !sb.url || !form) return;
+  var sessie = null;
+  try { sessie = JSON.parse(localStorage.getItem("sb-" + new URL(sb.url).hostname.split(".")[0] + "-auth-token")); } catch (e) { return; }
+  if (!sessie || !sessie.access_token || (sessie.expires_at && sessie.expires_at * 1000 < Date.now())) return;
+  fetch(sb.url.replace(/\/$/, "") + "/rest/v1/rpc/particulier_overzicht", {
+    method: "POST",
+    headers: { apikey: sb.sleutel, Authorization: "Bearer " + sessie.access_token, "Content-Type": "application/json" },
+    body: "{}"
+  })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      var g = d && d.gegevens;
+      if (!g) return;
+      ["naam", "email", "telefoon", "adres", "postcode", "plaats"].forEach(function (n) {
+        var v = form.elements[n], w = g[(namen && namen[n]) || n];
+        if (v && w && !v.value) v.value = w;
+      });
+    })
+    .catch(function () {});
+}

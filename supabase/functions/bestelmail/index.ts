@@ -21,7 +21,9 @@
 //    Voor particulieren (supabase/033) een mail met een eigen link om te betalen.
 // 7. "Ligt klaar": alleen een ingelogde beheerder kan de klant van een webwinkelbestelling (ophalen)
 //    mailen dat zijn bestelling klaarligt.
-// 8. GET ?beeld=kop geeft de kopband van de mails (zwart met het witte logo).
+// 8. Accounts voor particulieren (supabase/034): de database roept deze functie aan bij een aanvraag
+//    (mail aan VMV) en bij goedkeuring (welkomstmail aan de particulier).
+// 9. GET ?beeld=kop geeft de kopband van de mails (zwart met het witte logo).
 // Bestellingen afhandelen gebeurt in de backoffice op /horeca/beheer/ (inloggen als beheerder);
 // de knoppen in de mail aan VMV openen die pagina.
 //
@@ -503,7 +505,7 @@ export const mailAllocatieReactie = (o, a, regels, bestelnummer, ctx) => {
 };
 
 // Naar VMV, elke zondagavond: de reservekopie als bijlage
-const TABELNAAM = { klanten: "Klanten", producten: "Wijnen en glazen", instellingen: "Instellingen", bestellingen: "Bestellingen", bestelregels: "Bestelregels", beheerders: "Beheerders", hedonist_bestellingen: "Hedonist-bestellingen", nieuwsbrieven: "Nieuwsmails", allocaties: "Allocaties", allocatie_ontvangers: "Allocaties: restaurants", allocatie_regels: "Allocaties: wijnen" };
+const TABELNAAM = { klanten: "Klanten", producten: "Wijnen en glazen", instellingen: "Instellingen", bestellingen: "Bestellingen", bestelregels: "Bestelregels", beheerders: "Beheerders", hedonist_bestellingen: "Hedonist-bestellingen", nieuwsbrieven: "Nieuwsmails", particulieren: "Particulieren", allocaties: "Allocaties", allocatie_ontvangers: "Allocaties: restaurants", allocatie_regels: "Allocaties: wijnen" };
 export const mailReservekopie = (aantallen, bestand, ctx) => {
   const inhoud =
     alinea("Hierbij de wekelijkse reservekopie van het horecaportaal. Bewaar de bijlage op een veilige plek, bijvoorbeeld in een map in OneDrive of Google Drive.") +
@@ -613,6 +615,56 @@ const welkomVoor = async (db, id) => {
 };
 
 // ---------- Aanvraagmail (aanroep door de database bij een nieuwe aanvraag) ----------
+// ---------- Accounts voor particulieren (supabase/034) ----------
+// Aanvraag: een mail aan VMV. Goedgekeurd: een welkomstmail aan de particulier (direct, zoals de webwinkel).
+export const mailParticulierAanvraag = (p, ctx) => {
+  const inhoud =
+    alinea(`${html(p.naam)} heeft een account aangevraagd als particulier. Keur het goed of wijs het af in de backoffice.`) +
+    gegevens([
+      ["Naam", html(p.naam)],
+      ["E-mail", `<a href="mailto:${html(p.email)}" style="color:${KLEUR.rood};">${html(p.email)}</a>`],
+      ["Telefoon", html(p.telefoon)],
+      ["Adres", p.straat ? `${html(p.straat)}, ${html(p.postcode)} ${html(p.plaats)}` : ""]
+    ]) +
+    `<div style="margin:16px 0 0;">${knop("Open de backoffice", `${beheerUrl()}#particulieren`, true)}</div>`;
+  return {
+    onderwerp: `Nieuwe aanvraag (particulier): ${p.naam}`,
+    html: omhulsel({ voorvertoning: `${p.naam} wil een account`, kop: "Nieuwe aanvraag van een particulier", inhoud }, ctx)
+  };
+};
+export const mailParticulierWelkom = (p, ctx) => {
+  const inhoud =
+    alinea(`Beste ${html(p.naam)},`) +
+    alinea("Je account bij VMV Wijnimport is goedgekeurd. Log in met je e-mailadres en wachtwoord. Je ziet dan je bestellingen en je allocaties, ook van eerder, en je gegevens staan al klaar als je iets bestelt.") +
+    `<div style="margin:8px 0 24px;">${knop("Naar je account", `${SITE}/account/`, true)}</div>` +
+    alinea(contactRegel);
+  return {
+    onderwerp: "Je account bij VMV Wijnimport is goedgekeurd",
+    html: omhulsel({ voorvertoning: "Je kunt nu inloggen.", kop: "Welkom bij VMV Wijnimport", inhoud }, ctx)
+  };
+};
+const particulierMail = async (db, id, soort) => {
+  const { data: p, error } = await db.from("particulieren").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!p) return antwoord({ fout: "onbekende particulier" }, 404);
+  const aanvraag = soort === "aanvraag";
+  if (aanvraag ? p.status !== "in_afwachting" : p.status !== "goedgekeurd") return antwoord({ verstuurd: [] });
+  const kolom = aanvraag ? "mail_aanvraag_op" : "mail_welkom_op";
+  // Tijdstempel zetten; lukt dat niet (al gezet), dan is de mail al eens verstuurd
+  const { data: gezet } = await db.from("particulieren").update({ [kolom]: new Date().toISOString() })
+    .eq("id", id).is(kolom, null).select("id");
+  if (!(gezet && gezet.length)) return antwoord({ verstuurd: [] });
+  const vmv = Deno.env.get("VMV_MAIL") || "info@vmvwijnimport.com";
+  try {
+    if (aanvraag) await verstuur(vmv, p.email, mailParticulierAanvraag(p, { kopband: kopband() }));
+    else await verstuur(p.email, vmv, mailParticulierWelkom(p, { kopband: kopband() }));
+  } catch (e) {
+    await db.from("particulieren").update({ [kolom]: null }).eq("id", id);
+    throw e;
+  }
+  return antwoord({ verstuurd: [aanvraag ? "aanvraag particulier" : "welkom particulier"] });
+};
+
 const aanvraagVoor = async (db, id) => {
   const { data: k, error } = await db.from("klanten").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
@@ -836,8 +888,8 @@ const klaarMail = async (db, req, vraag) => {
 };
 
 // ---------- Reservekopie (aanroep door de database, elke zondagavond) ----------
-const TABELLEN = ["klanten", "producten", "instellingen", "bestellingen", "bestelregels", "beheerders", "hedonist_bestellingen", "nieuwsbrieven", "allocaties", "allocatie_ontvangers", "allocatie_regels"];
-const LATER = ["hedonist_bestellingen", "nieuwsbrieven", "allocaties", "allocatie_ontvangers", "allocatie_regels"];   // bestaan pas na supabase/015, 016 en 032
+const TABELLEN = ["klanten", "producten", "instellingen", "bestellingen", "bestelregels", "beheerders", "hedonist_bestellingen", "nieuwsbrieven", "allocaties", "allocatie_ontvangers", "allocatie_regels", "particulieren"];
+const LATER = ["hedonist_bestellingen", "nieuwsbrieven", "allocaties", "allocatie_ontvangers", "allocatie_regels", "particulieren"];   // bestaan pas na supabase/015, 016, 032 en 034
 const alleRijen = async (db, tabel) => {
   const rijen = [];
   for (let van = 0; ; van += 1000) {
@@ -897,7 +949,8 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     const allocatie = typeof vraag.allocatie === "object" && vraag.allocatie !== null;
     const reactie = Number.isInteger(vraag.allocatie_reactie);
     const klaar = Number.isInteger(vraag.klaar);
-    if (!klant && !week && !kopie && !nieuws && !allocatie && !reactie && !klaar && !Number.isInteger(vraag.id)) return antwoord({ fout: "geen geldig id" }, 400);
+    const particulier = typeof vraag.particulier === "string" && /^[0-9a-f-]{36}$/i.test(vraag.particulier);
+    if (!klant && !particulier && !week && !kopie && !nieuws && !allocatie && !reactie && !klaar && !Number.isInteger(vraag.id)) return antwoord({ fout: "geen geldig id" }, 400);
     const { createClient } = await import("jsr:@supabase/supabase-js@2");
     const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
     if (week) return await weekoverzicht(db);
@@ -906,6 +959,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     if (allocatie) return await allocatieMail(db, req, vraag);
     if (reactie) return await allocatieReactie(db, vraag.allocatie_reactie);
     if (klaar) return await klaarMail(db, req, vraag);
+    if (particulier) return await particulierMail(db, vraag.particulier, vraag.soort);
     if (klant) return vraag.soort === "aanvraag" ? await aanvraagVoor(db, vraag.klant) : await welkomVoor(db, vraag.klant);
     return await mailsVoor(db, vraag.id);
   } catch (e) {
