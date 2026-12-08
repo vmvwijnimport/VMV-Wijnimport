@@ -18,7 +18,10 @@
 // 6. Allocaties (supabase/032). Alleen een ingelogde beheerder kan een voorbeeld bekijken, een proef naar
 //    VMV sturen of de allocatie aan de restaurants versturen. Reageert een restaurant in het portaal, dan
 //    roept de database deze functie aan voor een mail aan VMV (allocatie_reactie).
-// 7. GET ?beeld=kop geeft de kopband van de mails (zwart met het witte logo).
+//    Voor particulieren (supabase/033) een mail met een eigen link om te betalen.
+// 7. "Ligt klaar": alleen een ingelogde beheerder kan de klant van een webwinkelbestelling (ophalen)
+//    mailen dat zijn bestelling klaarligt.
+// 8. GET ?beeld=kop geeft de kopband van de mails (zwart met het witte logo).
 // Bestellingen afhandelen gebeurt in de backoffice op /horeca/beheer/ (inloggen als beheerder);
 // de knoppen in de mail aan VMV openen die pagina.
 //
@@ -384,9 +387,67 @@ const tijdstip = (d) => new Date(d).toLocaleString("nl-NL", {
   weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam"
 });
 export const wijnNaam = (p) => `${p.producent} – ${p.naam}${p.jaargang ? ` ${p.jaargang}` : ""}${p.formaat && !["75 cl", "per glas"].includes(p.formaat) ? ` (${p.formaat})` : ""}`;
+const fotoVan = (a) => `${SITE}${/^\/assets\/img\/[\w/.-]+$/.test(a.foto || "") ? a.foto : "/assets/img/achtergrond/les-monts-1.jpg"}`;
+const tekstAlineas = (a) => String(a.tekst || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)
+  .map((x) => alinea(html(x).replace(/\n/g, "<br>"))).join("");
+
+// Allocatie aan een particulier (supabase/033): prijzen incl. btw, en een knop naar de eigen pagina
+// (/allocatie/?c=<code>) waar hij kiest hoe hij de wijn krijgt en meteen betaalt met iDEAL
+export const mailAllocatieParticulier = (o, a, regels, ctx) => {
+  const cel = `font-family:${LETTER};font-size:15px;color:${KLEUR.zwart};border-bottom:1px solid ${KLEUR.lijn};`;
+  let totaal = 0;
+  const rijen = regels.map((r) => {
+    const bedrag = centen(r.prijs) * r.aantal;
+    totaal += bedrag;
+    return `<tr>
+      <td valign="top" style="${cel}padding:12px 12px 12px 0;white-space:nowrap;">${r.aantal} ×</td>
+      <td valign="top" style="${cel}padding:12px 12px 12px 0;line-height:1.45;">${html(wijnNaam(r.producten))}<br><span style="font-size:13px;color:${KLEUR.zacht};">${euro(r.prijs)} per fles</span></td>
+      <td valign="top" align="right" style="${cel}padding:12px 0;white-space:nowrap;">${euro(bedrag / 100)}</td>
+    </tr>`;
+  }).join("");
+  const som = `font-family:${LETTER};font-size:16px;font-weight:500;color:${KLEUR.zwart};border-bottom:1px solid ${KLEUR.lijn};`;
+  const tabel = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;border-top:1px solid ${KLEUR.zwart};">
+    ${rijen}<tr><td></td><td style="${som}padding:8px 12px 8px 0;">Totaal incl. btw</td><td align="right" style="${som}padding:8px 0;white-space:nowrap;">${euro(totaal / 100)}</td></tr></table>`;
+  const link = `${SITE}/allocatie/?c=${encodeURIComponent(o.code || "")}`;
+  const inhoud =
+    alinea(o.bedrijfsnaam ? `Beste ${html(o.bedrijfsnaam)},` : "Hallo,") +
+    tekstAlineas(a) +
+    kopje("Wat we voor je hebben gereserveerd") +
+    tabel +
+    alinea("Ophalen bij Oocker in Amsterdam is gratis; voor bezorgen of verzenden komen er bezorgkosten bij.", `font-size:13px;color:${KLEUR.zacht};margin-top:8px;`) +
+    `<div style="height:16px;line-height:16px;font-size:0;">&nbsp;</div>` +
+    vlak(`<strong style="font-weight:500;">Reageer vóór ${tijdstip(a.reageer_voor)}.</strong><br>Wil je de wijn? Kies hoe je hem wilt ontvangen en betaal met iDEAL.${a.minder_mag ? " Je kunt ook minder flessen nemen." : ""} Doe je deze keer niet mee, laat het ons dan ook even weten via dezelfde knop.`) +
+    `<div style="margin:0 0 24px;">${knop("Bekijk je allocatie", link, true)}</div>` +
+    alinea(contactRegel);
+  return {
+    onderwerp: a.onderwerp || `Allocatie: ${a.naam}`,
+    html: omhulsel({
+      voorvertoning: `Voor je gereserveerd: ${regels.map((r) => `${r.aantal} × ${wijnNaam(r.producten)}`).join(", ")}`.slice(0, 150),
+      kop: a.kop || a.onderwerp || a.naam, inhoud, beeld: fotoVan(a)
+    }, ctx)
+  };
+};
+
+// "Je bestelling ligt klaar" (knop in de backoffice bij Ophalen bij Oocker, supabase/033)
+export const mailKlaar = (h, en) => {
+  const inhoud = en
+    ? alinea(`Dear ${html(h.naam)},`) +
+      alinea(`Your order ${html(h.bestelnummer)} is ready for pick-up at Oocker, Frederiksplein 29h, Amsterdam.`) +
+      (h.bestelling ? vlak(html(h.bestelling)) : "") +
+      alinea("Can’t make it in the coming week? Please let us know.") +
+      alinea(`Email us at <a href="mailto:info@vmvwijnimport.com" style="color:${KLEUR.rood};">info@vmvwijnimport.com</a> or send a WhatsApp to +31 6 15 74 23 32.`)
+    : alinea(`Beste ${html(h.naam)},`) +
+      alinea(`Je bestelling ${html(h.bestelnummer)} ligt klaar om op te halen bij Oocker, Frederiksplein 29h in Amsterdam.`) +
+      (h.bestelling ? vlak(html(h.bestelling)) : "") +
+      alinea("Kun je het in de komende week niet halen? Laat het ons graag weten.") +
+      alinea(contactRegel);
+  const kop = en ? "Your order is ready" : "Je bestelling ligt klaar";
+  const mail = omhulsel({ voorvertoning: en ? "Ready for pick-up at Oocker, Amsterdam." : "Klaar om op te halen bij Oocker in Amsterdam.", kop, inhoud }, { kopband: kopband() });
+  return { onderwerp: `${kop}: ${h.bestelnummer}`, html: en ? mail.replace('<html lang="nl">', '<html lang="en">') : mail };
+};
+
 export const mailAllocatie = (o, a, regels, account, ctx) => {
-  const alineas = String(a.tekst || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)
-    .map((x) => alinea(html(x).replace(/\n/g, "<br>"))).join("");
+  const alineas = tekstAlineas(a);
   let totaal = 0;
   const rijen = regels.map((r) => {
     const bedrag = centen(r.producten.prijs_ex) * r.aantal / 100;
@@ -418,7 +479,7 @@ export const mailAllocatie = (o, a, regels, account, ctx) => {
     onderwerp: a.onderwerp || `Allocatie: ${a.naam}`,
     html: omhulsel({
       voorvertoning: `Je allocatie: ${rijen.map((r) => `${r.getoond} × ${r.omschrijving}`).join(", ")}`.slice(0, 150),
-      kop: a.kop || a.onderwerp || a.naam, inhoud, beeld: `${SITE}${/^\/assets\/img\/[\w/.-]+$/.test(a.foto || "") ? a.foto : "/assets/img/achtergrond/les-monts-1.jpg"}`
+      kop: a.kop || a.onderwerp || a.naam, inhoud, beeld: fotoVan(a)
     }, ctx)
   };
 };
@@ -690,12 +751,14 @@ const allocatieMail = async (db, req, vraag) => {
   if (error) throw error;
   if (!a) return antwoord({ fout: "Deze allocatie bestaat niet (meer)." }, 404);
   const { data: ontvangers, error: fout } = await db.from("allocatie_ontvangers")
-    .select("*, allocatie_regels(aantal, genomen, producten(producent, naam, jaargang, formaat, prijs_ex))")
+    .select("*, allocatie_regels(aantal, genomen, prijs, producten(producent, naam, jaargang, formaat, prijs_ex))")
     .eq("allocatie_id", a.id).order("id");
   if (fout) throw fout;
   const ctx = { kopband: kopband() };
   const vmv = Deno.env.get("VMV_MAIL") || "info@vmvwijnimport.com";
-  const mailVoor = async (o) => mailAllocatie(o, a, o.allocatie_regels, await accountVan(db, o), ctx);
+  const mailVoor = async (o) => a.soort === "particulier"
+    ? mailAllocatieParticulier(o, a, o.allocatie_regels, ctx)
+    : mailAllocatie(o, a, o.allocatie_regels, await accountVan(db, o), ctx);
 
   if (v.soort === "voorbeeld" || v.soort === "proef") {
     const o = ontvangers.find((x) => x.id === v.ontvanger) || ontvangers[0];
@@ -749,6 +812,27 @@ const allocatieReactie = async (db, id) => {
     throw e;
   }
   return antwoord({ verstuurd: ["allocatie"] });
+};
+
+// Alleen een ingelogde beheerder: mail aan de klant dat een bestelling om op te halen klaarligt
+const klaarMail = async (db, req, vraag) => {
+  const be = await beheerderUit(db, req);
+  if (!be) return antwoord({ fout: "Geen toegang. Log opnieuw in op de backoffice." }, 401);
+  const { data: h, error } = await db.from("hedonist_bestellingen").select("*").eq("id", vraag.klaar).maybeSingle();
+  if (error) throw error;
+  if (!h) return antwoord({ fout: "Deze bestelling bestaat niet (meer)." }, 404);
+  if (h.adres !== "Ophalen") return antwoord({ fout: "Deze bestelling wordt niet opgehaald." }, 400);
+  if (!h.email) return antwoord({ fout: "Van deze bestelling is geen e-mailadres bekend." }, 400);
+  let en = false;
+  if (/^VMV-[DA]/.test(h.bestelnummer)) {
+    const { data: d } = await db.from("drop_bestellingen").select("taal").eq("bestelnummer", h.bestelnummer).maybeSingle();
+    en = !!(d && d.taal === "en");
+  }
+  const vmv = Deno.env.get("VMV_MAIL") || "info@vmvwijnimport.com";
+  await verstuur(h.email, vmv, mailKlaar(h, en));
+  const op = new Date().toISOString();
+  await db.from("hedonist_bestellingen").update({ klaar_gemaild_op: op }).eq("id", h.id);
+  return antwoord({ verstuurd: 1, klaar_gemaild_op: op });
 };
 
 // ---------- Reservekopie (aanroep door de database, elke zondagavond) ----------
@@ -812,7 +896,8 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     const nieuws = typeof vraag.nieuwsmail === "object" && vraag.nieuwsmail !== null;
     const allocatie = typeof vraag.allocatie === "object" && vraag.allocatie !== null;
     const reactie = Number.isInteger(vraag.allocatie_reactie);
-    if (!klant && !week && !kopie && !nieuws && !allocatie && !reactie && !Number.isInteger(vraag.id)) return antwoord({ fout: "geen geldig id" }, 400);
+    const klaar = Number.isInteger(vraag.klaar);
+    if (!klant && !week && !kopie && !nieuws && !allocatie && !reactie && !klaar && !Number.isInteger(vraag.id)) return antwoord({ fout: "geen geldig id" }, 400);
     const { createClient } = await import("jsr:@supabase/supabase-js@2");
     const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
     if (week) return await weekoverzicht(db);
@@ -820,6 +905,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     if (nieuws) return await nieuwsmail(db, req, vraag);
     if (allocatie) return await allocatieMail(db, req, vraag);
     if (reactie) return await allocatieReactie(db, vraag.allocatie_reactie);
+    if (klaar) return await klaarMail(db, req, vraag);
     if (klant) return vraag.soort === "aanvraag" ? await aanvraagVoor(db, vraag.klant) : await welkomVoor(db, vraag.klant);
     return await mailsVoor(db, vraag.id);
   } catch (e) {

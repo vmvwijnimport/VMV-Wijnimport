@@ -135,3 +135,12 @@ De volgorde is belangrijk:
 2. Supabase → Edge Functions → bestelmail → Code: vervang alles door de nieuwe `supabase/functions/bestelmail/index.ts` en klik op Deploy.
 3. Zeg tegen Claude "zet het live".
 4. Maak in de backoffice onder Allocaties een kleine proef: één wijn, één restaurant (bijvoorbeeld je eigen zaak), en stuur eerst een proefmail naar info@.
+
+## Update 8 dec: allocaties voor particulieren en de mail "ligt klaar"
+
+1. Supabase → SQL Editor → New query: plak `supabase/033-allocaties-particulier.sql` en klik op Run.
+2. Supabase → Edge Functions → bestelmail → Code: plak de nieuwe `supabase/functions/bestelmail/index.ts` en klik op Deploy.
+3. Supabase → Edge Functions → factuur → Code: plak de nieuwe `supabase/functions/factuur/index.ts` en klik op Deploy.
+4. Cloudflare → Workers → vmv-betalen → Edit code: plak de nieuwe `betalen/worker.js` en klik op Deploy.
+5. Zeg tegen Claude "zet het live".
+6. Proef: een allocatie voor particulieren met één wijn en jezelf als ontvanger; betaal en kijk of de bestelling onder Webwinkel komt en de factuur in e-Boekhouden.

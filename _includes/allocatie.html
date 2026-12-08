@@ -1,0 +1,75 @@
+{%- comment -%}
+  Allocatie voor een particulier (supabase/033): /allocatie/?c=<code> en /en/allocation/?c=<code>, via de link
+  in de mail. Zonder inloggen: de geheime code is de toegang. De wijnen, aantallen en prijzen komen uit de
+  database (allocatie_aanbod); betalen gaat met iDEAL via de Worker (/allocatie/betaling), zoals bij een drop.
+  Staat niet in het menu en niet in Google. Logica: assets/js/allocatie.js.
+{%- endcomment -%}
+{%- assign en = false %}{% if page.taal == "en" %}{% assign en = true %}{% endif -%}
+{%- assign wt = site.data.teksten[page.taal].winkel | default: site.data.teksten.nl.winkel -%}
+<section class="pagina pagina--breed drop allocatiepagina" id="allocatie"
+         data-url="{{ site.horeca.supabase_url }}" data-sleutel="{{ site.horeca.supabase_key }}"
+         data-koppeling="{{ site.data.winkel.betalen.koppeling }}"
+         data-foto="{{ site.data.fotos.hero.foto | relative_url }}" data-positie="{{ site.data.fotos.hero.positie }}">
+  <nav class="drop__taal" aria-label="{% if en %}Language{% else %}Taal{% endif %}">
+    <a href="{{ '/allocatie/' | relative_url }}" hreflang="nl" lang="nl"{% unless en %} aria-current="true"{% endunless %}>Nederlands</a>
+    <a href="{{ '/en/allocation/' | relative_url }}" hreflang="en" lang="en"{% if en %} aria-current="true"{% endif %}>English</a>
+  </nav>
+
+  <p class="horeca__laden drop__laden" data-toestand="laden">{% if en %}One moment…{% else %}Even geduld…{% endif %}</p>
+
+  <div class="drop__bericht" data-toestand="onbekend" hidden>
+    <h1>{% if en %}This link doesn’t work{% else %}Deze link werkt niet{% endif %}</h1>
+    <p class="pagina__intro">{% if en %}Check the link in our email, or send us a message.{% else %}Controleer de link in onze mail, of stuur ons een bericht.{% endif %}</p>
+    <p class="drop__knoppen">
+      <a class="knop knop--primair" href="{{ site.whatsapp_url }}" target="_blank" rel="noopener">{% if en %}Send us a WhatsApp{% else %}Stuur ons een WhatsApp{% endif %}</a>
+    </p>
+  </div>
+
+  <article class="drop__wijn" data-toestand="allocatie" hidden>
+    <figure class="drop__foto" data-veld="fotovak"><img data-veld="foto" alt=""></figure>
+    <div class="drop__info">
+      <p class="drop__producent" data-veld="groet"></p>
+      <h1 data-veld="kop"></h1>
+      <div class="verhaal allocatie__verhaal" data-veld="tekst"></div>
+
+      <h2 class="allocatie__tussenkop">{% if en %}Set aside for you{% else %}Voor je gereserveerd{% endif %}</h2>
+      <ul class="allocatie__wijnen" data-veld="wijnen"></ul>
+      <p class="drop__klein" data-veld="minder" hidden>{% if en %}You can also take fewer bottles.{% else %}Je kunt ook minder flessen nemen.{% endif %}</p>
+      <p class="allocatie__termijn" data-veld="termijn"></p>
+
+      {%- comment -%} Al gereageerd, of gesloten {%- endcomment %}
+      <p class="allocatie__stand" data-veld="stand" hidden></p>
+
+      <form class="formulier allocatie__bestel" data-veld="bestel" novalidate hidden>
+        <h2 class="allocatie__tussenkop">{% if en %}How would you like to receive it?{% else %}Hoe wil je het ontvangen?{% endif %}</h2>
+        <div class="bezorging" role="radiogroup" aria-label="{{ wt.bezorging }}">
+          <label><input type="radio" name="bezorging" value="ophalen" checked> {{ wt.ophalen }} {{ site.data.winkel.ophalen.naam }}, Amsterdam ({{ wt.gratis }})</label>
+          <label><input type="radio" name="bezorging" value="amsterdam"> {{ wt.amsterdam }}</label>
+          <label><input type="radio" name="bezorging" value="verzenden"> {{ wt.verzenden }}</label>
+        </div>
+        <dl class="mandje__totalen allocatie__totalen">
+          <div><dt>{% if en %}Wine{% else %}Wijn{% endif %}</dt><dd data-veld="subtotaal"></dd></div>
+          <div><dt>{{ wt.verzending }}</dt><dd data-veld="verzending"></dd></div>
+          <div class="mandje__totaal"><dt>{{ wt.totaal }}</dt><dd data-veld="totaal"></dd></div>
+        </dl>
+        <div class="veld"><label for="al-naam">{{ wt.naam }}</label><input id="al-naam" name="naam" autocomplete="name" required></div>
+        <div class="veld"><label for="al-email">{{ wt.email }}</label><input id="al-email" name="email" type="email" autocomplete="email" required></div>
+        <div class="veld"><label for="al-tel">{{ wt.telefoon }}</label><input id="al-tel" name="telefoon" type="tel" autocomplete="tel" required></div>
+        <div data-veld="adresvelden" hidden>
+          <div class="veld"><label for="al-adres">{{ wt.adres }}</label><input id="al-adres" name="adres" autocomplete="street-address"></div>
+          <div class="veld veld--rij">
+            <div><label for="al-postcode">{{ wt.postcode }}</label><input id="al-postcode" name="postcode" autocomplete="postal-code"></div>
+            <div><label for="al-plaats">{{ wt.plaats }}</label><input id="al-plaats" name="plaats" autocomplete="address-level2"></div>
+          </div>
+        </div>
+        <div class="veld"><label for="al-opmerking">{{ wt.opmerking }} <span class="veld__optioneel">{{ wt.optioneel }}</span></label><textarea id="al-opmerking" name="opmerking" rows="2"></textarea></div>
+        <label class="akkoord"><input type="checkbox" name="achttien"> {{ wt.achttien }}</label>
+        <label class="akkoord"><input type="checkbox" name="akkoord"> {{ wt.akkoord }} <a href="{{ '/algemene-voorwaarden/' | relative_url }}" target="_blank" rel="noopener">{{ wt.voorwaarden }}</a></label>
+        <button class="knop knop--primair" type="submit" data-veld="betaal">{% if en %}Pay with iDEAL{% else %}Betalen met iDEAL{% endif %}</button>
+        <p class="formulier__status" role="status" aria-live="polite"></p>
+        <p class="allocatie__weigeren"><button class="tekstknop" type="button" data-veld="weiger">{% if en %}I’ll pass this time{% else %}Ik doe deze keer niet mee{% endif %}</button></p>
+      </form>
+    </div>
+  </article>
+</section>
+<script src="{{ '/assets/js/allocatie.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

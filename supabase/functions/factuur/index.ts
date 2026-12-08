@@ -582,7 +582,8 @@ export const glasDelen = (r, eb, w) => {
 const webwinkelOpbouwen = async (db, vraag, h) => {
   const problemen = [];
   let regels = h.regels;
-  if (/^VMV-D/.test(h.bestelnummer)) {
+  // Drop (VMV-D) en allocatie aan een particulier (VMV-A, supabase/033): de regels staan in drop_bestellingen
+  if (/^VMV-[DA]/.test(h.bestelnummer)) {
     const { data: d } = await db.from("drop_bestellingen").select("regels").eq("bestelnummer", h.bestelnummer).maybeSingle();
     regels = d ? d.regels : null;
   }
@@ -593,10 +594,15 @@ const webwinkelOpbouwen = async (db, vraag, h) => {
   if (!inst || !inst.eb_sjabloon_id) problemen.push("Kies eerst een factuursjabloon onder Prijslijst → Koppelen met e-Boekhouden.");
 
   // Wijn: via de drop naar de wijn in de prijslijst en het gekoppelde product
-  const dropIds = regels.filter((r) => r.soort === "wijn")
+  const dropIds = regels.filter((r) => r.soort === "wijn" && r.drop_id)
     .flatMap((r) => [Number(r.drop_id), ...(Array.isArray(r.inhoud) ? r.inhoud.map((x) => Number(x.drop_id)) : [])]);
   const { data: drops } = dropIds.length
     ? await db.from("drops").select("id, prijs, product_id, producten(eb_product_id, producent, naam, jaargang, prijs_particulier)").in("id", dropIds)
+    : { data: [] };
+  // Allocatie: de wijn staat er zelf in (product_id), zonder drop
+  const productIds = regels.filter((r) => r.soort === "wijn" && r.product_id).map((r) => Number(r.product_id));
+  const { data: producten } = productIds.length
+    ? await db.from("producten").select("id, eb_product_id").in("id", productIds)
     : { data: [] };
   const winkel = regels.some((r) => r.soort === "glas") ? await glasprijzen() : null;
   const lijst = [];
@@ -618,7 +624,8 @@ const webwinkelOpbouwen = async (db, vraag, h) => {
       if (inhoud.length && inhoud.length === r.inhoud.length) lijst.push(...pakketVerdelen(r.bedrag, inhoud));
     } else if (r.soort === "wijn") {
       const d = (drops || []).find((x) => x.id === Number(r.drop_id));
-      eb = d && d.producten ? d.producten.eb_product_id : null;
+      const p = r.product_id ? (producten || []).find((x) => x.id === Number(r.product_id)) : null;
+      eb = p ? p.eb_product_id : d && d.producten ? d.producten.eb_product_id : null;
       if (!eb) { problemen.push(`${r.naam} is nog niet gekoppeld aan een product in e-Boekhouden (Prijslijst → Koppelen).`); continue; }
       lijst.push({ eb, naam: r.naam, delen: verdeel(r.bedrag, r.aantal) });
     } else if (r.soort === "glas") {

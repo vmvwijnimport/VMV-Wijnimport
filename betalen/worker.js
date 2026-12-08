@@ -16,6 +16,8 @@
 //    POST /betaling        maakt een Mollie-betaling aan, geeft de betaallink terug
 //    POST /drop/betaling   hetzelfde voor een mandje met wijn uit een drop, eventueel met glazen
 //                          (supabase/022-drops.sql)
+//    POST /allocatie/betaling  hetzelfde voor een allocatie aan een particulier (supabase/033); daarna
+//                          gaat alles zoals bij een drop (de webhook, de mails, de factuur)
 //    GET  /status?id=tr_…  geeft de status van een betaling terug (en of het een drop is)
 //    POST /webhook         Mollie meldt een statuswijziging; is de betaling binnen,
 //                          dan krijgen de klant en VMV een mail in de huisstijl, komt
@@ -50,6 +52,9 @@ export default {
       }
       if (pad === "/drop/betaling" && request.method === "POST") {
         return antwoord(await maakDropBetaling(await request.json(), env, site, `${url.origin}/webhook`));
+      }
+      if (pad === "/allocatie/betaling" && request.method === "POST") {
+        return antwoord(await maakAllocatieBetaling(await request.json(), env, site, `${url.origin}/webhook`));
       }
       if (pad === "/webhook" && request.method === "POST") {
         // Mollie stuurt alleen het id; de status halen we zelf bij Mollie op, dus dit is niet te vervalsen
@@ -458,6 +463,69 @@ async function maakDropBetaling(invoer, env, site, webhook) {
   await rpc("drop_koppelen", { bestelnummer, mollie: betaling.id, sleutel }).catch(() => {});
   await terugkeerMetId(betaling, env, site, en);
 
+  return { id: betaling.id, betaallink: betaling._links.checkout.href, bestelnummer, totaal: Number(b.totaal) };
+}
+
+// ---------- Allocatie voor een particulier (supabase/033) ----------
+// De wijnen, de aantallen en de prijzen komen uit de database (via de geheime code uit de mail); wat de
+// browser stuurt aan bedragen wordt genegeerd. Na de betaling gaat alles zoals bij een drop (soort "drop").
+async function maakAllocatieBetaling(invoer, env, site, webhook) {
+  const taal = invoer.taal === "en" ? "en" : "nl";
+  const en = taal === "en";
+  if (!env.HEDONIST_SLEUTEL) throw new Fout(en ? "Ordering isn’t possible right now" : "Bestellen lukt nu niet", 500);
+  const code = String(invoer.code || "").toLowerCase();
+  if (!/^[a-f0-9]{20}$/.test(code)) throw new Fout(en ? "This link doesn’t work" : "Deze link werkt niet");
+
+  const k = invoer.klant || {};
+  const bezorging = ["verzenden", "amsterdam", "ophalen"].includes(invoer.bezorging) ? invoer.bezorging : "";
+  if (!bezorging) throw new Fout(en ? "Choose how you’d like to receive your order" : "Kies hoe je je bestelling wilt ontvangen");
+  const verplicht = bezorging === "ophalen" ? ["naam", "email", "telefoon"] : ["naam", "email", "telefoon", "adres", "postcode", "plaats"];
+  for (const veld of verplicht) {
+    if (!String(k[veld] || "").trim()) throw new Fout(en ? "Please fill in all required fields" : "Vul alle verplichte velden in");
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(k.email)) throw new Fout(en ? "Please enter a valid email address" : "Vul een geldig e-mailadres in");
+  if (bezorging === "amsterdam" && !isAmsterdam(k.postcode)) {
+    throw new Fout(en ? "Delivery in Amsterdam is only possible with an Amsterdam postcode" : "Bezorgen in Amsterdam kan alleen bij een Amsterdamse postcode");
+  }
+  if (!invoer.achttien) throw new Fout(en ? "You must be 18 or over to order wine" : "Je moet 18 jaar of ouder zijn om wijn te bestellen");
+  const aantallen = (Array.isArray(invoer.aantallen) ? invoer.aantallen : []).slice(0, 50).map((x) => ({
+    regel: Math.floor(Number(x && x.regel)), aantal: Math.floor(Number(x && x.aantal))
+  }));
+  if (aantallen.some((x) => !Number.isFinite(x.regel) || !Number.isFinite(x.aantal) || x.aantal < 0 || x.aantal > 1200)) throw new Fout("Ongeldig aantal");
+
+  const nu = new Date();
+  const bestelnummer = `VMV-A${nu.toISOString().slice(2, 10).replace(/-/g, "")}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const kort = (s, max = 200) => String(s || "").trim().slice(0, max);
+  const sleutel = env.HEDONIST_SLEUTEL;
+  const b = await rpc("allocatie_reserveren", {
+    sleutel,
+    gegevens: {
+      code, bestelnummer, taal, aantallen, bezorging,
+      bezorging_tekst: { verzenden: "Verzenden", amsterdam: "Bezorgen in Amsterdam", ophalen: "Ophalen bij Oocker" }[bezorging],
+      naam: kort(k.naam), email: kort(k.email), telefoon: kort(k.telefoon, 40),
+      adres: bezorging === "ophalen" ? "Ophalen" : `${kort(k.adres)}, ${kort(k.postcode, 12)} ${kort(k.plaats, 80)}`,
+      opmerking: kort(k.opmerking, 500)
+    }
+  });
+
+  let betaling;
+  try {
+    betaling = await mollie("/payments", env, {
+      amount: { currency: "EUR", value: Number(b.totaal).toFixed(2) },
+      description: `${en ? "Order" : "Bestelling"} ${bestelnummer}`,
+      redirectUrl: `${site}/bestelling/`,
+      webhookUrl: webhook,
+      locale: en ? "en_US" : "nl_NL",
+      method: ["ideal"],
+      billingEmail: kort(k.email),
+      metadata: { soort: "drop", bestelnummer }
+    });
+  } catch (e) {
+    await rpc("drop_vervallen", { bestelnummer, sleutel }).catch(() => {});
+    throw e;
+  }
+  await rpc("drop_koppelen", { bestelnummer, mollie: betaling.id, sleutel }).catch(() => {});
+  await terugkeerMetId(betaling, env, site, en);
   return { id: betaling.id, betaallink: betaling._links.checkout.href, bestelnummer, totaal: Number(b.totaal) };
 }
 

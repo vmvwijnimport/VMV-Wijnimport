@@ -276,7 +276,7 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
       </div>
       {%- comment -%} Filter op leverwijze; de knoppen maakt horeca-beheer.js (toonHedonist) {%- endcomment %}
       <div class="regiokeuze beheer__filter" role="group" aria-label="Filter op leverwijze" data-veld="hbezorgfilter"></div>
-      <p class="beheer__klein beheer__lijstuitleg">Betaalde bestellingen van particulieren: Hedonist-glazen en wijn uit een drop. Gesorteerd op leverwijze en stad; bestellingen van dezelfde klant staan bij elkaar. Klik op een bestelling voor de gegevens. Na de betaling zetten we de factuur vanzelf klaar in e-Boekhouden; hij wordt niet gemaild, dat doe je zelf vanuit e-Boekhouden.</p>
+      <p class="beheer__klein beheer__lijstuitleg">Betaalde bestellingen van particulieren: Hedonist-glazen, wijn uit een drop en betaalde allocaties. Gesorteerd op leverwijze en stad; bestellingen van dezelfde klant staan bij elkaar. Klik op een bestelling voor de gegevens. Na de betaling zetten we de factuur vanzelf klaar in e-Boekhouden; hij wordt niet gemaild, dat doe je zelf vanuit e-Boekhouden.</p>
       <p class="formulier__status" data-veld="hedonistmelding" role="status" aria-live="polite"></p>
       <div class="beheer__hedonist" data-veld="hedonistlijst"></div>
       <p class="beheer__leeg" data-veld="hedonistleeg" hidden></p>
@@ -420,7 +420,7 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
       De tabel om te verdelen maakt horeca-beheer.js (toonAllocatie).
     {%- endcomment %}
     <div data-scherm="allocaties" hidden>
-      <p class="beheer__uitleg">Verdeel wijnen over restaurants. Elk restaurant krijgt een mail met jouw tekst en zijn eigen wijnen en aantallen, en accepteert of weigert in het horecaportaal, vóór de datum die je kiest. Accepteren wordt meteen een bevestigde bestelling tegen de horecaprijs. Een restaurant zonder account krijgt de vraag er een aan te vragen; na jouw goedkeuring ziet het de allocatie in het portaal.</p>
+      <p class="beheer__uitleg">Verdeel wijnen over restaurants of particulieren. Iedereen krijgt een mail met jouw tekst en zijn eigen wijnen en aantallen, en reageert vóór de datum die je kiest. Horeca accepteert of weigert in het horecaportaal; accepteren wordt meteen een bevestigde bestelling tegen de horecaprijs (een restaurant zonder account krijgt de vraag er een aan te vragen). Een particulier krijgt een eigen link, kiest hoe hij de wijn krijgt en betaalt meteen met iDEAL; de bestelling staat daarna onder Webwinkel.</p>
       <p class="formulier__status" data-veld="allocatiemelding" role="status" aria-live="polite"></p>
       <p class="beheer__klein" data-veld="allocatiescript" hidden>Allocaties werken pas als supabase/032-allocaties.sql is uitgevoerd in Supabase en de functie bestelmail opnieuw is geplakt.</p>
       <div class="beheer__knoppen beheer__allocatienieuw">
@@ -429,6 +429,11 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
 
       <form class="formulier beheer__formulier beheer__allocatieform" id="allocatieformulier" hidden novalidate>
         <h2 class="beheer__tussenkop" data-veld="allocatiekop" tabindex="-1">Nieuwe allocatie</h2>
+        <fieldset class="beheer__allocatiesoort" data-veld="allocatiesoort">
+          <legend>Voor wie?</legend>
+          <label class="akkoord"><input type="radio" name="soort" value="horeca" checked> Horeca: accepteren in het horecaportaal, op factuur</label>
+          <label class="akkoord"><input type="radio" name="soort" value="particulier"> Particulieren: eigen link in de mail, meteen betalen met iDEAL</label>
+        </fieldset>
         <div class="beheer__velden">
           <div class="veld">
             <label for="al-naam">Naam <span class="veld__optioneel">(alleen voor jou, bijv. "Brochet 2024")</span></label>
@@ -439,26 +444,26 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
             <input id="al-voor" name="reageer_voor" type="datetime-local" required>
           </div>
         </div>
-        <label class="akkoord"><input type="checkbox" name="minder_mag"> Restaurants mogen ook minder flessen nemen</label>
+        <label class="akkoord"><input type="checkbox" name="minder_mag"> Ze mogen ook minder flessen nemen dan je ze geeft</label>
 
         <h3 class="beheer__producent">Verdelen</h3>
-        <p class="beheer__klein">Voeg de wijnen en de restaurants toe en vul per restaurant in hoeveel flessen het krijgt. Wie al gereageerd heeft, kun je niet meer wijzigen.</p>
+        <p class="beheer__klein" data-veld="allocatieuitleg">Voeg de wijnen en de restaurants toe en vul per restaurant in hoeveel flessen het krijgt. Wie al gereageerd heeft, kun je niet meer wijzigen.</p>
         <div class="beheer__velden beheer__allocatiekeuze">
           <div class="veld">
             <label for="al-wijn">Wijn toevoegen</label>
             <select id="al-wijn" data-veld="allocatiewijn"></select>
           </div>
           <div class="veld">
-            <label for="al-klant">Restaurant toevoegen</label>
+            <label for="al-klant" data-veld="allocatieklantlabel">Restaurant toevoegen</label>
             <select id="al-klant" data-veld="allocatieklant"></select>
           </div>
         </div>
         <div class="beheer__velden beheer__allocatienieuwklant" data-veld="allocatienieuwklant" hidden>
           <div class="veld">
-            <label for="al-nk-naam">Naam van de zaak</label>
+            <label for="al-nk-naam" data-veld="allocatienknaam">Naam van de zaak</label>
             <input id="al-nk-naam" maxlength="200" autocomplete="off">
           </div>
-          <div class="veld">
+          <div class="veld" data-veld="allocatienkcontact">
             <label for="al-nk-contact">Contactpersoon <span class="veld__optioneel">(niet verplicht)</span></label>
             <input id="al-nk-contact" maxlength="200" autocomplete="off">
           </div>
@@ -490,7 +495,7 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
           <label for="al-foto">Foto bovenin de mail</label>
           <select id="al-foto" name="foto" data-veld="allocatiefoto"></select>
         </div>
-        <label class="akkoord"><input type="checkbox" name="gesloten"> Gesloten: restaurants kunnen niet meer reageren</label>
+        <label class="akkoord"><input type="checkbox" name="gesloten"> Gesloten: niemand kan nog reageren</label>
 
         <div class="beheer__knoppen">
           <button class="knop knop--primair" type="submit">Opslaan</button>

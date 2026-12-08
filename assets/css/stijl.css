@@ -1116,6 +1116,16 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 @media (max-width: 36rem) {
   .allocatie { padding: var(--s-3) var(--s-2); }
 }
+/* Allocatiepagina voor particulieren (/allocatie/, supabase/033) */
+.allocatie__verhaal { margin-top: var(--s-3); }
+.allocatie__tussenkop { margin: var(--s-6) 0 var(--s-2); font-size: var(--fs-h3); font-weight: 300; color: var(--zwart); }
+.allocatiepagina .allocatie__wijnen { margin-top: 0; }
+.allocatie__bestel { margin-top: var(--s-4); }
+.allocatie__bestel .allocatie__tussenkop { margin-top: 0; }
+.allocatie__totalen { margin: 0 0 var(--s-4); }
+.allocatie__bestel .akkoord { margin-bottom: var(--s-2); }
+.allocatie__bestel .knop { margin-top: var(--s-2); }
+.allocatie__weigeren { margin: var(--s-3) 0 0; }
 
 .portaal__voorstel { margin: 0 0 var(--s-3); padding: var(--s-3); background: var(--champagne-licht); }
 .portaal__voorstel h3 { margin: 0 0 var(--s-1); font-size: var(--fs-h3); font-weight: 300; }
@@ -1611,6 +1621,12 @@ a.kanaal:hover .kanaal__actie { color: var(--rood); }
 .beheer__verdeel input.beheer__verdeelaantal { width: 5rem; height: 40px; padding: 0 8px; text-align: right; }
 .beheer__verdeel tfoot th, .beheer__verdeel tfoot td { font-weight: 500; color: var(--zwart); }
 .beheer__verdeelacties { white-space: nowrap; }
+.beheer__verdeelprijs { display: grid; gap: 2px; margin-top: 6px; font-size: var(--fs-klein); color: var(--tekst-zacht); }
+.beheer__verdeel .beheer__verdeelprijs input { width: 6rem; height: 36px; padding: 0 8px; }
+.beheer__allocatiesoort { margin: 0 0 var(--s-3); padding: 0; border: 0; }
+.beheer__allocatiesoort[hidden] { display: none; }
+.beheer__allocatiesoort legend { margin-bottom: var(--s-1); font-weight: 500; color: var(--zwart); }
+.beheer__allocatiesoort .akkoord { margin-bottom: 4px; }
 .beheer__verdeelacties .beheer__tekstknop + .beheer__tekstknop { margin-left: var(--s-2); }
 .beheer__tekstknop { padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-klein); color: var(--tekst); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .beheer__tekstknop:hover { color: var(--rood); }
