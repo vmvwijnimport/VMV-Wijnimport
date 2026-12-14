@@ -274,7 +274,9 @@ description: Backoffice van VMV Wijnimport voor horecabestellingen en aanvragen.
         <button type="button" data-hfilter="te_leveren" aria-pressed="true">Te leveren</button>
         <button type="button" data-hfilter="geleverd" aria-pressed="false">Geleverd</button>
         <button type="button" data-hfilter="" aria-pressed="false">Alle</button>
+        <button type="button" data-hfilter="factuur" aria-pressed="false" hidden>Factuur niet gelukt</button>
       </div>
+      <p class="beheer__knoppen" data-veld="hfactuuralle" hidden><button class="knop knop--primair" type="button" data-actie="factuur-alle">Alle facturen opnieuw proberen</button></p>
       {%- comment -%} Filter op leverwijze; de knoppen maakt horeca-beheer.js (toonHedonist) {%- endcomment %}
       <div class="regiokeuze beheer__filter" role="group" aria-label="Filter op leverwijze" data-veld="hbezorgfilter"></div>
       <p class="beheer__klein beheer__lijstuitleg">Betaalde bestellingen van particulieren: Hedonist-glazen, wijn uit een drop en betaalde allocaties. Gesorteerd op leverwijze en stad; bestellingen van dezelfde klant staan bij elkaar. Klik op een bestelling voor de gegevens. Na de betaling zetten we de factuur vanzelf klaar in e-Boekhouden; hij wordt niet gemaild, dat doe je zelf vanuit e-Boekhouden.</p>

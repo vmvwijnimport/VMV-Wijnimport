@@ -153,6 +153,8 @@
   var route = function () {
     melding(veld("lijstmelding"));
     var h = location.hash.slice(1) || "start";
+    // Vanaf het startscherm: de webwinkel met alleen de bestellingen waarvan de factuur niet lukte
+    if (h === "hedonist-factuur") { hfilter = "factuur"; h = "hedonist"; }
     var m = /^(bestelling|klant|wijn|lijst)-(.+)$/.exec(h);
     // #prijslijst (en het oude #wijnen) is het overzicht van de wijnen met hun prijzen
     var scherm = m ? m[1] : h === "prijslijst" || h === "wijnen" ? "wijnen" : (["start", "klanten", "overzicht", "kopers", "bezoekers", "factuur", "inkoop", "hedonist", "drops", "nieuwsmail", "allocaties", "particulieren", "koppelen"].indexOf(h) >= 0 ? h : "bestellingen");
@@ -1170,6 +1172,31 @@
       })
       .catch(function (err) { bezig(knop); melding(plek, vertaal(err), "fout"); });
   };
+  // Alle mislukte facturen na elkaar opnieuw proberen; daarna de stand
+  pagina.querySelector("[data-actie=factuur-alle]").addEventListener("click", function () {
+    var knop = this, plek = veld("hedonistmelding");
+    var lijst = data.hedonist.filter(factuurMis);
+    if (!lijst.length) return;
+    melding(plek);
+    bezig(knop, "Bezig met 1 van " + lijst.length + "…");
+    var gelukt = 0, fouten = [];
+    lijst.reduce(function (klaar, h, i) {
+      return klaar.then(function () {
+        knop.textContent = "Bezig met " + (i + 1) + " van " + lijst.length + "…";
+        return factuurFunctie({ opdracht: "webwinkel", bestelling: h.id })
+          .then(function () { gelukt++; })
+          .catch(function (err) { fouten.push(h.bestelnummer + ": " + foutTekst(err)); });
+      });
+    }, Promise.resolve())
+      .then(laadAlles)
+      .then(function () {
+        bezig(knop);
+        tellers();
+        toonHedonist();
+        melding(veld("hedonistmelding"), (gelukt ? gelukt + (gelukt === 1 ? " factuur staat" : " facturen staan") + " klaar in e-Boekhouden (niet gemaild)." : "Geen factuur gelukt.") +
+          (fouten.length ? " Niet gelukt: " + fouten.join("; ") : ""), fouten.length ? "fout" : "goed");
+      });
+  });
   var hbezorging = "";
   var leverwijze = function (h) { return h.adres === "Ophalen" ? "Ophalen bij Oocker" : h.bezorging || "Verzenden"; };
   var wijzePlek = function (w) { var i = ["Ophalen bij Oocker", "Bezorgen in Amsterdam", "Verzenden"].indexOf(w); return i < 0 ? 3 : i; };
@@ -1180,17 +1207,24 @@
     // Elk woord met een hoofdletter, zodat "amsterdam" en "Amsterdam" samen staan
     return deel.toLowerCase().replace(/(^|[\s-])(\S)/g, function (m, voor, letter) { return voor + letter.toUpperCase(); });
   };
+  // De factuur in e-Boekhouden lukte niet (supabase/023): de reden staat bij de bestelling
+  var factuurMis = function (h) { return "eb_factuur_id" in h && !h.eb_factuur_id && !!h.eb_factuur_fout; };
+  var hPast = function (h, f) { return !f || (f === "factuur" ? factuurMis(h) : h.status === f); };
   var toonHedonist = function () {
-    var namen = { te_leveren: "Te leveren", geleverd: "Geleverd" };
+    var namen = { te_leveren: "Te leveren", geleverd: "Geleverd", factuur: "Factuur niet gelukt" };
+    var mis = data.hedonist.filter(factuurMis).length;
+    if (hfilter === "factuur" && !mis) hfilter = "";
     pagina.querySelectorAll("[data-hfilter]").forEach(function (k) {
       var f = k.dataset.hfilter;
-      var n = data.hedonist.filter(function (h) { return !f || h.status === f; }).length;
+      var n = data.hedonist.filter(function (h) { return hPast(h, f); }).length;
       k.textContent = (f ? namen[f] : "Alle") + " (" + n + ")";
       k.setAttribute("aria-pressed", f === hfilter ? "true" : "false");
+      if (f === "factuur") k.hidden = !mis;
     });
+    veld("hfactuuralle").hidden = hfilter !== "factuur";
     var doel = veld("hedonistlijst");
     doel.textContent = "";
-    var metStatus = data.hedonist.filter(function (h) { return !hfilter || h.status === hfilter; });
+    var metStatus = data.hedonist.filter(function (h) { return hPast(h, hfilter); });
     // Filter op leverwijze: Ophalen bij Oocker, Bezorgen in Amsterdam, Verzenden
     var wijzen = [];
     metStatus.forEach(function (h) { var w = leverwijze(h); if (wijzen.indexOf(w) < 0) wijzen.push(w); });
@@ -1250,6 +1284,7 @@
       c2.appendChild(el("span", null, h.naam));
       c2.appendChild(el("small", null, h.bestelling));
       var c3 = el("span", "beheer__cel beheer__labels");
+      if (factuurMis(h)) c3.appendChild(el("span", "label label--spoed", "Factuur niet gelukt"));
       if (h.status === "te_leveren") c3.appendChild(el("span", "label", h.bezorging || "Te leveren"));
       c3.appendChild(el("span", "label label--" + (h.status === "geleverd" ? "geleverd" : "ontvangen"), namen[h.status]));
       s.appendChild(c1); s.appendChild(c2); s.appendChild(c3);
@@ -1336,6 +1371,8 @@
     var leeg = veld("hedonistleeg");
     leeg.hidden = gekozen.length > 0;
     leeg.textContent = hfilter === "te_leveren" ? "Er zijn geen bestellingen om te leveren." : "Geen bestellingen.";
+    // Alleen de mislukte facturen: meteen openklappen, zodat de reden en de knop te zien zijn
+    if (hfilter === "factuur") doel.querySelectorAll("details").forEach(function (d) { d.open = true; });
   };
 
   // ---------- Drops: één tot drie wijnen met een eigen link voor WhatsApp (supabase/022 en 026) ----------
@@ -2071,7 +2108,7 @@
     if (webwinkel) lijst.appendChild(startLink(webwinkel + (webwinkel === 1 ? " bestelling" : " bestellingen") + " uit de webwinkel te leveren", "#hedonist", "Glazen en drops"));
     if (lever) lijst.appendChild(startLink(lever + (lever === 1 ? " horecabestelling" : " horecabestellingen") + " te bezorgen", "#bestellingen", "Bevestigd, nog niet geleverd"));
     if (voorstel) lijst.appendChild(startLink(voorstel + (voorstel === 1 ? " voorstel wacht" : " voorstellen wachten") + " op de klant", "#bestellingen"));
-    if (zonderFactuur) lijst.appendChild(startLink(zonderFactuur + (zonderFactuur === 1 ? " factuur" : " facturen") + " uit de webwinkel niet gelukt", "#hedonist", "Bekijk de reden en maak hem opnieuw"));
+    if (zonderFactuur) lijst.appendChild(startLink(zonderFactuur + (zonderFactuur === 1 ? " factuur" : " facturen") + " uit de webwinkel niet gelukt", "#hedonist-factuur", "Bekijk de reden en maak ze opnieuw"));
     if (!lijst.children.length) lijst.appendChild(el("li", "start__leeg", "Er wacht niets op je."));
 
     var drops = veld("startdrops");
