@@ -635,9 +635,11 @@ const webwinkelOpbouwen = async (db, vraag, h) => {
     }
   }
   if (Number(h.verzending) > 0) {
-    const eb = inst && inst.eb_bezorgkosten;
+    // Bezorgkosten hebben geen voorraad. Is er geen product voor gekozen, dan komen ze als losse regel
+    // op de factuur, met de omzetrekening en btw van de eerste wijn of het eerste glas
+    const eb = (inst && inst.eb_bezorgkosten) || (lijst[0] && lijst[0].eb);
     if (!eb) problemen.push("Kies onder Prijslijst → Koppelen bij Webwinkel het product voor de bezorgkosten.");
-    else lijst.push({ eb, naam: h.bezorging === "Bezorgen in Amsterdam" ? "Bezorgen in Amsterdam" : "Verzendkosten", delen: [{ aantal: 1, prijs: Number(h.verzending) }] });
+    else lijst.push({ eb, los: !(inst && inst.eb_bezorgkosten), naam: h.bezorging === "Bezorgen in Amsterdam" ? "Bezorgen in Amsterdam" : "Verzendkosten", delen: [{ aantal: 1, prijs: Number(h.verzending) }] });
   }
 
   const details = {};
@@ -648,17 +650,18 @@ const webwinkelOpbouwen = async (db, vraag, h) => {
     else if (!p.ledgerId) problemen.push(`Het product bij ${l.naam} heeft in e-Boekhouden geen grootboekrekening.`);
   }
   let stuks = null;
-  if (Object.values(details).some((p) => p && !p.unitId)) {
+  const zonderEenheid = Object.values(details).some((p) => p && !p.unitId);
+  if (zonderEenheid || lijst.some((l) => l.los)) {
     const e = (await alles(vraag, "/v1/unit")).find((x) => /^stuks?$/i.test(String(x.plural || "").trim()) || /^stuk$/i.test(String(x.singular || "").trim()));
     stuks = e ? e.id : null;
-    if (!stuks) problemen.push("In e-Boekhouden staat geen eenheid \"stuks\". Maak die aan, of geef de artikelen een eenheid.");
+    if (!stuks && zonderEenheid) problemen.push("In e-Boekhouden staat geen eenheid \"stuks\". Maak die aan, of geef de artikelen een eenheid.");
   }
   const items = [];
   lijst.forEach((l) => {
     const p = details[l.eb] || {};
     l.delen.forEach((d) => items.push({
-      ...(l.korting ? {} : { productId: l.eb, ...(p.code ? { code: schoon(p.code, 50) } : {}) }),
-      description: schoon(l.naam, 200), quantity: d.aantal, unitId: p.unitId || stuks,
+      ...(l.korting || l.los ? {} : { productId: l.eb, ...(p.code ? { code: schoon(p.code, 50) } : {}) }),
+      description: schoon(l.naam, 200), quantity: d.aantal, unitId: l.los ? stuks || p.unitId : p.unitId || stuks,
       pricePerUnit: d.prijs, vatCode: p.vat || "HOOG_VERK_21", ledgerId: p.ledgerId || null
     }));
   });
