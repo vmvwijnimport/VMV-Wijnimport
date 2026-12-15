@@ -636,7 +636,7 @@ const webwinkelOpbouwen = async (db, vraag, h) => {
   }
   if (Number(h.verzending) > 0) {
     // Bezorgkosten hebben geen voorraad. Is er geen product voor gekozen, dan komen ze als losse regel
-    // op de factuur, met de omzetrekening en btw van de eerste wijn of het eerste glas
+    // op de factuur: het betaalde bedrag incl. 21% btw, op de omzetrekening van de eerste wijn of het eerste glas
     const eb = (inst && inst.eb_bezorgkosten) || (lijst[0] && lijst[0].eb);
     if (!eb) problemen.push("Kies onder Prijslijst → Koppelen bij Webwinkel het product voor de bezorgkosten.");
     else lijst.push({ eb, los: !(inst && inst.eb_bezorgkosten), naam: h.bezorging === "Bezorgen in Amsterdam" ? "Bezorgen in Amsterdam" : "Verzendkosten", delen: [{ aantal: 1, prijs: Number(h.verzending) }] });
@@ -662,7 +662,7 @@ const webwinkelOpbouwen = async (db, vraag, h) => {
     l.delen.forEach((d) => items.push({
       ...(l.korting || l.los ? {} : { productId: l.eb, ...(p.code ? { code: schoon(p.code, 50) } : {}) }),
       description: schoon(l.naam, 200), quantity: d.aantal, unitId: l.los ? stuks || p.unitId : p.unitId || stuks,
-      pricePerUnit: d.prijs, vatCode: p.vat || "HOOG_VERK_21", ledgerId: p.ledgerId || null
+      pricePerUnit: d.prijs, vatCode: l.los ? "HOOG_VERK_21" : p.vat || "HOOG_VERK_21", ledgerId: p.ledgerId || null
     }));
   });
   // Controle: de factuur moet precies het betaalde bedrag zijn
