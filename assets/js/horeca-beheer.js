@@ -3927,12 +3927,30 @@
     return li;
   };
   var lfRegels = function () { return [].slice.call(veld("lfregels").children); };
+  // Glaskorting zoals de functie factuur hem rekent: particulier per 6 de prijs voor 6 (winkel.json),
+  // horeca vanaf glas_staffel_vanaf glazen (modellen gemengd) de staffelprijs
+  var lfWinkel = null;
+  fetch("/winkel.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (w) {
+    if (w && w.prijsZes > 0) { lfWinkel = w; if (veld("lfregels").children.length) lfTotaal(); }
+  }).catch(function () {});
   var lfTotaal = function () {
     var c = 0;
+    var glasZonderPrijs = function (li) { var r = li.lees(), p = lfProduct(r.product); return p && p.soort === "glas" && r.prijs === ""; };
+    var glazen = lfRegels().filter(glasZonderPrijs).reduce(function (n, li) { return n + Math.max(0, li.lees().aantal); }, 0);
+    var inst = data.inst || {};
+    var staffel = lfSoort() === "horeca" && Number(inst.glas_staffel_prijs_ex) > 0 && Number(inst.glas_staffel_vanaf) > 0 && glazen >= Number(inst.glas_staffel_vanaf);
     lfRegels().forEach(function (li) {
+      var glas = glasZonderPrijs(li);
+      if (glas && lfSoort() === "horeca") {
+        var x = staffel ? Number(inst.glas_staffel_prijs_ex) : lfLijstprijs(lfProduct(li.lees().product));
+        li.querySelector("input[id^='lf-p-']").value = x == null ? "" : kaal(x);
+      }
       var r = li.lees();
       var b = r._prijs != null && r.aantal > 0 ? Math.round(r._prijs * 100) * r.aantal : 0;
-      li.bedrag.textContent = b ? euro(b / 100) : "";
+      var zessen = glas && lfSoort() === "particulier" && lfWinkel && b ? Math.floor(r.aantal / 6) : 0;
+      var korting = zessen ? Math.max(0, 6 * Math.round(r._prijs * 100) - Math.round(lfWinkel.prijsZes * 100)) * zessen : 0;
+      b -= korting;
+      li.bedrag.textContent = b ? euro(b / 100) + (korting ? " (met korting per 6)" : staffel && glas ? " (staffelprijs)" : "") : "";
       c += b;
     });
     veld("lftotaalkop").textContent = lfSoort() === "particulier" ? "Totaal incl. btw" : "Totaal excl. btw";
