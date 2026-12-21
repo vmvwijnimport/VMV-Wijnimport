@@ -389,6 +389,14 @@ const losOpbouwen = async (db, vraag, opdracht) => {
 
   const omschrijving = (p) => (p.soort === "glas" ? p.naam : `${p.producent} – ${p.naam}`) + (p.jaargang ? ` ${p.jaargang}` : "") +
     (p.formaat && p.formaat !== "75 cl" && p.formaat !== "per glas" ? ` (${p.formaat})` : "");
+  // Glazen tegen de prijs van de prijslijst krijgen dezelfde korting als op de site (melding van de eigenaar, 21 dec):
+  // particulier per 6 van hetzelfde model de prijs voor 6 (_data/winkel.yml), horeca vanaf het aantal uit de
+  // instellingen (modellen gemengd) de lagere glasprijs
+  const isGlas = (r) => { const p = (producten || []).find((x) => x.id === r.product); return p && p.soort === "glas" && (r.prijs === "" || r.prijs == null); };
+  const winkel = soort === "particulier" && invoer.some(isGlas) ? await glasprijzen() : null;
+  const glazen = invoer.filter(isGlas).reduce((n, r) => n + Math.max(0, Math.floor(Number(r.aantal)) || 0), 0);
+  const staffel = soort === "horeca" && inst && Number(inst.glas_staffel_prijs_ex) > 0 && Number(inst.glas_staffel_vanaf) > 0 && glazen >= Number(inst.glas_staffel_vanaf);
+
   const details = {};
   const regels = [];
   for (const r of invoer) {
@@ -398,7 +406,7 @@ const losOpbouwen = async (db, vraag, opdracht) => {
     if (!Number.isFinite(aantal) || aantal < 1 || aantal > 10000) { problemen.push(`Vul bij ${omschrijving(p)} een aantal in.`); continue; }
     const eigen = r.prijs === "" || r.prijs == null ? null : Math.round(Number(r.prijs) * 100) / 100;
     if (eigen != null && !(Number.isFinite(eigen) && eigen >= 0 && eigen <= 100000)) { problemen.push(`Vul bij ${omschrijving(p)} een geldige prijs in.`); continue; }
-    const lijstprijs = soort === "particulier" ? p.prijs_particulier : p.prijs_ex;
+    const lijstprijs = soort === "particulier" ? p.prijs_particulier : staffel && p.soort === "glas" ? inst.glas_staffel_prijs_ex : p.prijs_ex;
     const prijs = eigen != null ? eigen : lijstprijs != null ? Number(lijstprijs) : null;
     if (prijs == null) { problemen.push(`${omschrijving(p)} heeft geen ${soort === "particulier" ? "particuliere prijs" : "horecaprijs"}. Vul de prijs zelf in.`); continue; }
     const eb = p.eb_product_id;
@@ -407,7 +415,10 @@ const losOpbouwen = async (db, vraag, opdracht) => {
     const d = details[eb];
     if (!d) { problemen.push(`Het product bij ${omschrijving(p)} bestaat niet meer in e-Boekhouden. Koppel het opnieuw.`); continue; }
     if (!d.ledgerId) { problemen.push(`Het product bij ${omschrijving(p)} heeft in e-Boekhouden geen grootboekrekening.`); continue; }
-    regels.push({ p, d, aantal, prijs, eb });
+    // Particulier: per 6 een kortingsregel zonder product, zodat de voorraad in e-Boekhouden niet verandert (zoals de webwinkel)
+    const zessen = winkel && p.soort === "glas" && eigen == null ? Math.floor(aantal / 6) : 0;
+    const korting = zessen ? centen(6 * prijs) - centen(winkel.prijsZes) : 0;
+    regels.push({ p, d, aantal, prijs, eb, ...(korting > 0 ? { korting: { aantal: zessen, prijs: -korting / 100 } } : {}) });
   }
 
   let stuks = null;
@@ -416,14 +427,19 @@ const losOpbouwen = async (db, vraag, opdracht) => {
     stuks = e ? e.id : null;
     if (!stuks) problemen.push("In e-Boekhouden staat geen eenheid \"stuks\". Maak die aan, of geef de artikelen een eenheid.");
   }
-  const items = regels.map(({ p, d, aantal, prijs, eb }) => {
+  const items = regels.flatMap(({ p, d, aantal, prijs, eb, korting }) => {
     const btw = d.vat || "HOOG_VERK_21";
-    return {
+    const regel = {
       productId: eb, ...(d.code ? { code: schoon(d.code, 50) } : {}),
       description: schoon(omschrijving(p), 200), quantity: aantal, unitId: d.unitId || stuks,
       pricePerUnit: prijs, vatCode: btw, ledgerId: d.ledgerId,
       _product: d.code ? `${d.code} ${d.description || ""}`.trim() : (d.description || ""), _btw: btw in BTW ? BTW[btw] : null
     };
+    if (!korting) return [regel];
+    return [regel, {
+      description: schoon(`Korting 6 stuks ${omschrijving(p)}`, 200), quantity: korting.aantal, unitId: d.unitId || stuks,
+      pricePerUnit: korting.prijs, vatCode: btw, ledgerId: d.ledgerId, _product: "", _btw: regel._btw
+    }];
   });
   // Totalen: bij de horecaprijs komt de btw erbij, bij de particuliere prijs zit hij erin
   let ex = 0, btw = 0, incl = 0;
