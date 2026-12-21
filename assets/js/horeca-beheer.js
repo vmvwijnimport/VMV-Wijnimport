@@ -712,6 +712,25 @@
   };
   var foutTekst = function (err) { return (err && err.message) || "Er ging iets mis. Probeer het opnieuw."; };
 
+  // ---------- Verzendlabel via MyParcel (supabase/036 en de functie verzendlabel) ----------
+  var labelFunctie = function (body) {
+    return db.functions.invoke("verzendlabel", { body: body }).then(function (r) {
+      if (!r.error) return r.data;
+      var ctx = r.error.context;
+      return (ctx && ctx.json ? ctx.json() : Promise.reject(r.error)).catch(function () { return null; }).then(function (j) {
+        throw new Error((j && j.fout) || "MyParcel is nu niet bereikbaar. Probeer het later opnieuw.");
+      });
+    });
+  };
+  // De pdf (base64) openen in het venster dat bij de klik al is geopend; lukt dat niet, dan downloaden
+  var toonPdf = function (pdf, naam, venster) {
+    var bytes = atob(pdf), rij = new Uint8Array(bytes.length);
+    for (var i = 0; i < bytes.length; i++) rij[i] = bytes.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([rij], { type: "application/pdf" }));
+    if (venster && !venster.closed) { venster.location.href = url; return; }
+    var a = el("a"); a.href = url; a.download = naam; document.body.appendChild(a); a.click(); a.remove();
+  };
+
   // ---------- Wie kocht wat: klanten per cuvée uit de facturen in e-Boekhouden ----------
   var toonKopers = function () {
     var keuze = document.getElementById("ko-producent");
@@ -1297,6 +1316,19 @@
         a.target = "_blank"; a.rel = "noopener";
         return a;
       };
+      // Gemaakt label: wanneer, hoeveel dozen en de link naar track & trace van PostNL
+      var labelTekst = function (h) {
+        var vak = el("span", null, "Gemaakt" + (h.label_op ? " " + moment(h.label_op) : "") + (h.label_dozen > 1 ? ", " + h.label_dozen + " dozen" : ""));
+        var pc = (/(\d{4})\s?([A-Za-z]{2})/.exec(h.adres || "") || []).slice(1).join("").toUpperCase();
+        if (h.label_barcode) {
+          vak.appendChild(document.createTextNode(", "));
+          var tt = el("a", null, h.label_barcode);
+          tt.href = "https://jouw.postnl.nl/track-and-trace/" + encodeURIComponent(h.label_barcode) + "-NL-" + pc;
+          tt.target = "_blank"; tt.rel = "noopener";
+          vak.appendChild(tt);
+        }
+        return vak;
+      };
       var mail = el("a", null, h.email); mail.href = "mailto:" + h.email;
       var tel = el("a", null, h.telefoon); tel.href = "tel:" + String(h.telefoon || "").replace(/[^\d+]/g, "");
       [
@@ -1309,6 +1341,7 @@
         ["Betaald", datum(h.betaald_op) + ({ ideal: ", iDEAL", banktransfer: ", overschrijving" }[h.methode] || "")],
         ["Geleverd", h.geleverd_op ? datum(h.geleverd_op) : ""],
         ["Klaar-mail", h.klaar_gemaild_op ? "Verstuurd " + moment(h.klaar_gemaild_op) : ""],
+        ["Label", h.label_id ? labelTekst(h) : h.label_fout ? "Niet gelukt: " + h.label_fout : ""],
         ["Factuur", h.eb_factuurnummer ? h.eb_factuurnummer + " (klaargezet in e-Boekhouden)" : h.eb_factuur_fout ? "Niet gelukt: " + h.eb_factuur_fout : ""],
         ["Mollie", h.mollie_id]
       ].forEach(function (p) {
@@ -1345,6 +1378,50 @@
             .catch(function (err) { bezig(km); delete km.dataset.zeker; melding(plek, (err && err.message) || "Er ging iets mis. Probeer het opnieuw.", "fout"); });
         });
         vak.appendChild(km);
+      }
+      // Verzenden: een PostNL-label via MyParcel, één per doos (functie verzendlabel, supabase/036)
+      if (h.bezorging === "Verzenden" && "label_id" in h) {
+        var dozen = null;
+        if (!h.label_id) {
+          dozen = el("div", "veld beheer__dozen");
+          var dl2 = el("label", null, "Dozen");
+          var dk = el("select");
+          dk.id = "dozen-" + h.id; dl2.htmlFor = dk.id;
+          for (var n = 1; n <= 10; n++) dk.appendChild(new Option(String(n), String(n)));
+          dozen.appendChild(dl2); dozen.appendChild(dk);
+        }
+        var lk = el("button", "knop knop--secundair", h.label_id ? "Label openen" : "Maak label");
+        lk.type = "button";
+        lk.addEventListener("click", function () {
+          var aantal = dozen ? Number(dozen.querySelector("select").value) : 0;
+          // Een nieuw label kost geld: eerst bevestigen
+          if (!h.label_id && !lk.dataset.zeker) {
+            lk.dataset.zeker = "1";
+            lk.textContent = "Klik nogmaals: " + aantal + (aantal === 1 ? " label" : " labels") + " in MyParcel";
+            return;
+          }
+          var plek = veld("hedonistmelding");
+          melding(plek);
+          var venster = window.open("", "_blank");
+          if (venster) venster.document.title = "Label " + h.bestelnummer;
+          bezig(lk, h.label_id ? "Label ophalen…" : "Label maken…");
+          labelFunctie({ opdracht: "label", bestelling: h.id, dozen: aantal })
+            .then(function (r) {
+              toonPdf(r.pdf, "label-" + h.bestelnummer + ".pdf", venster);
+              return laadAlles().then(function () {
+                toonHedonist();
+                if (!r.bestaand) melding(veld("hedonistmelding"), "Het label voor " + h.bestelnummer + " staat in MyParcel" + (r.dozen > 1 ? " (" + r.dozen + " dozen)" : "") + ". Zet de bestelling op geleverd als hij weg is.", "goed");
+              });
+            })
+            .catch(function (err) {
+              if (venster) venster.close();
+              bezig(lk); delete lk.dataset.zeker;
+              melding(plek, foutTekst(err), "fout");
+              if (!h.label_id) laadAlles().then(toonHedonist).then(function () { melding(veld("hedonistmelding"), foutTekst(err), "fout"); });
+            });
+        });
+        if (dozen) vak.appendChild(dozen);
+        vak.appendChild(lk);
       }
       // De factuur komt vanzelf (supabase/023); lukte dat niet, of is hij in e-Boekhouden verwijderd, dan hier opnieuw
       if (!h.eb_factuur_id && "eb_factuur_id" in h) {
