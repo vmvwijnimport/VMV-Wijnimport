@@ -43,6 +43,15 @@ class Melding extends Error {
   constructor(tekst, status = 400) { super(tekst); this.status = status; }
 }
 
+// Het product in e-Boekhouden bij een wijn of glas. Een glas zonder eigen koppeling krijgt het product
+// dat onder Prijslijst → Koppelen bij Webwinkel voor dat model is gekozen (melding van de eigenaar, 21 dec)
+const productVan = (p, inst) => {
+  if (!p) return null;
+  if (p.eb_product_id) return p.eb_product_id;
+  if (p.soort !== "glas" || !inst) return null;
+  return (/white/i.test(p.naam || "") ? inst.eb_glas_white : inst.eb_glas_breed) || null;
+};
+
 // Controleert het inlogbewijs uit de backoffice: geldig, ingelogd in twee stappen, en een beheerder
 const beheerderUit = async (db, req) => {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -204,7 +213,7 @@ const volgendNummer = async (vraag) => volgendOp((await alles(vraag, "/v1/invoic
 
 const opbouwen = async (db, vraag, id) => {
   const { data: b, error } = await db.from("bestellingen")
-    .select("*, klanten(*), bestelregels(*, producten(id, soort, eb_product_id))").eq("id", id).maybeSingle();
+    .select("*, klanten(*), bestelregels(*, producten(id, soort, naam, eb_product_id))").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!b) throw new Melding("Deze bestelling bestaat niet (meer).", 404);
   // Is de factuur in e-Boekhouden verwijderd, dan mag hij opnieuw worden gemaakt
@@ -228,7 +237,7 @@ const opbouwen = async (db, vraag, id) => {
   // De gegevens van elk gekoppeld product: grootboekrekening en btw-code
   const details = {};
   for (const { r } of regels) {
-    const eb = r.producten && r.producten.eb_product_id;
+    const eb = productVan(r.producten, inst);
     if (!eb) { problemen.push(`${r.omschrijving} is nog niet gekoppeld aan een product in e-Boekhouden.`); continue; }
     if (!(eb in details)) details[eb] = await vraag("GET", `/v1/product/${eb}`);
     const p = details[eb];
@@ -246,7 +255,7 @@ const opbouwen = async (db, vraag, id) => {
   }
 
   const items = regels.map(({ r, n }) => {
-    const eb = r.producten && r.producten.eb_product_id;
+    const eb = productVan(r.producten, inst);
     const p = (eb && details[eb]) || {};
     const pct = Number(r.korting_pct);
     const btw = p.vat || "HOOG_VERK_21";
@@ -409,7 +418,7 @@ const losOpbouwen = async (db, vraag, opdracht) => {
     const lijstprijs = soort === "particulier" ? p.prijs_particulier : staffel && p.soort === "glas" ? inst.glas_staffel_prijs_ex : p.prijs_ex;
     const prijs = eigen != null ? eigen : lijstprijs != null ? Number(lijstprijs) : null;
     if (prijs == null) { problemen.push(`${omschrijving(p)} heeft geen ${soort === "particulier" ? "particuliere prijs" : "horecaprijs"}. Vul de prijs zelf in.`); continue; }
-    const eb = p.eb_product_id;
+    const eb = productVan(p, inst);
     if (!eb) { problemen.push(`${omschrijving(p)} is nog niet gekoppeld aan een product in e-Boekhouden.`); continue; }
     if (!(eb in details)) details[eb] = await vraag("GET", `/v1/product/${eb}`);
     const d = details[eb];
